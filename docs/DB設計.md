@@ -1,0 +1,187 @@
+# DB設計
+
+## 1. テーブル一覧
+
+| テーブル名 | 説明 |
+|-----------|------|
+| users | ユーザー（認証情報とプロフィール） |
+| posts | 投稿 |
+| post_images | 投稿に添付された画像（1 投稿につき最大 4 枚） |
+| comments | 投稿へのコメント |
+| likes | 投稿へのいいね（誰がどの投稿にいいねしたか） |
+| follows | フォロー関係（誰が誰をフォローしているか） |
+
+> **インプレッション（閲覧数）を保持するテーブル・列は意図的に作らない。**
+> リポストも作らないため、`posts` に「元投稿 ID」の列もない。
+
+---
+
+## 2. ER図
+
+```mermaid
+erDiagram
+    USERS ||--o{ POSTS : "投稿する"
+    USERS ||--o{ COMMENTS : "コメントする"
+    USERS ||--o{ LIKES : "いいねする"
+    USERS ||--o{ FOLLOWS : "フォローする(follower)"
+    USERS ||--o{ FOLLOWS : "フォローされる(followee)"
+    POSTS ||--o{ POST_IMAGES : "画像を持つ"
+    POSTS ||--o{ COMMENTS : "コメントを受ける"
+    POSTS ||--o{ LIKES : "いいねを受ける"
+
+    USERS {
+        bigint id PK "主キー（自動採番）"
+        string email UK "メールアドレス（小文字で保存）"
+        string password_hash "BCrypt ハッシュ"
+        string handle UK "@ID（大文字小文字を区別せず一意）"
+        string display_name "表示名"
+        string bio "自己紹介（任意）"
+        string avatar_key "アイコン画像の S3 キー（任意）"
+        timestamp created_at "作成日時"
+        timestamp updated_at "更新日時"
+    }
+
+    POSTS {
+        bigint id PK "主キー（自動採番）"
+        bigint user_id FK "投稿者"
+        string body "本文（画像のみの場合は空文字）"
+        timestamp created_at "作成日時"
+        timestamp updated_at "更新日時（作成時と異なれば編集済み）"
+    }
+
+    POST_IMAGES {
+        bigint id PK "主キー（自動採番）"
+        bigint post_id FK "投稿"
+        string image_key "S3 のオブジェクトキー"
+        int sort_order "表示順（0〜3）"
+        timestamp created_at "作成日時"
+    }
+
+    COMMENTS {
+        bigint id PK "主キー（自動採番）"
+        bigint post_id FK "コメント先の投稿"
+        bigint user_id FK "コメントしたユーザー"
+        string body "本文"
+        timestamp created_at "作成日時"
+        timestamp updated_at "更新日時"
+    }
+
+    LIKES {
+        bigint user_id PK, FK "いいねしたユーザー"
+        bigint post_id PK, FK "いいねされた投稿"
+        timestamp created_at "いいね日時"
+    }
+
+    FOLLOWS {
+        bigint follower_id PK, FK "フォローする側"
+        bigint followee_id PK, FK "フォローされる側"
+        timestamp created_at "フォロー日時"
+    }
+```
+
+---
+
+## 3. カラム定義
+
+共通方針: 主キーは `BIGINT`（`GENERATED ALWAYS AS IDENTITY`）、日時は `TIMESTAMP`（UTC で保存）、文字列は `VARCHAR`。
+
+### users テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| id | BIGINT | ○ | 主キー |
+| email | VARCHAR(254) | ○ | メールアドレス。小文字に正規化して保存。UNIQUE |
+| password_hash | VARCHAR(100) | ○ | BCrypt ハッシュ（60 文字程度） |
+| handle | VARCHAR(15) | ○ | `@` に続く ID。3〜15 文字、英数字と `_`。登録後は変更不可 |
+| display_name | VARCHAR(30) | ○ | 表示名（1〜30 文字） |
+| bio | VARCHAR(160) | - | 自己紹介。未設定は NULL |
+| avatar_key | VARCHAR(255) | - | アイコンの S3 キー。未設定は NULL（既定アイコンを表示） |
+| created_at | TIMESTAMP | ○ | 作成日時 |
+| updated_at | TIMESTAMP | ○ | 更新日時 |
+
+### posts テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| id | BIGINT | ○ | 主キー |
+| user_id | BIGINT | ○ | 投稿者。`users.id` への FK |
+| body | VARCHAR(280) | ○ | 本文。画像のみ投稿の場合は空文字。CHECK で 280 文字以内 |
+| created_at | TIMESTAMP | ○ | 作成日時 |
+| updated_at | TIMESTAMP | ○ | 更新日時。`updated_at > created_at` なら「編集済み」 |
+
+### post_images テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| id | BIGINT | ○ | 主キー |
+| post_id | BIGINT | ○ | `posts.id` への FK |
+| image_key | VARCHAR(255) | ○ | S3 オブジェクトキー（例: `posts/2026/11/{uuid}.jpg`） |
+| sort_order | SMALLINT | ○ | 表示順。0〜3。CHECK で範囲を制限 |
+| created_at | TIMESTAMP | ○ | 作成日時 |
+
+### comments テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| id | BIGINT | ○ | 主キー |
+| post_id | BIGINT | ○ | コメント先。`posts.id` への FK |
+| user_id | BIGINT | ○ | コメントしたユーザー。`users.id` への FK（投稿者本人でも第三者でもよい） |
+| body | VARCHAR(140) | ○ | 本文（1〜140 文字） |
+| created_at | TIMESTAMP | ○ | 作成日時 |
+| updated_at | TIMESTAMP | ○ | 更新日時 |
+
+### likes テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| user_id | BIGINT | ○ | いいねしたユーザー。`users.id` への FK |
+| post_id | BIGINT | ○ | いいねされた投稿。`posts.id` への FK |
+| created_at | TIMESTAMP | ○ | いいね日時 |
+
+主キーは `(user_id, post_id)` の複合キー。**これにより「1 ユーザー 1 投稿 1 回」をデータベースが保証する**（同時リクエストでも二重登録されない）。
+
+### follows テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| follower_id | BIGINT | ○ | フォローする側。`users.id` への FK |
+| followee_id | BIGINT | ○ | フォローされる側。`users.id` への FK |
+| created_at | TIMESTAMP | ○ | フォロー日時 |
+
+主キーは `(follower_id, followee_id)`。`CHECK (follower_id <> followee_id)` で自己フォローを禁止する。
+
+---
+
+## 4. 制約・インデックス
+
+| テーブル | 種別 | 内容 | 目的 |
+|---------|------|------|------|
+| users | UNIQUE | `email` | メール重複防止 |
+| users | UNIQUE INDEX | `lower(handle)` | handle の大文字小文字を区別しない一意性。ユーザー検索の完全一致にも利用 |
+| posts | INDEX | `(created_at DESC, id DESC)` | 「すべて」タイムライン |
+| posts | INDEX | `(user_id, created_at DESC, id DESC)` | プロフィールの投稿一覧、「フォロー中」タイムライン |
+| post_images | UNIQUE | `(post_id, sort_order)` | 表示順の重複防止 |
+| comments | INDEX | `(post_id, created_at, id)` | 投稿詳細のコメント一覧、コメント数の集計 |
+| likes | PK | `(user_id, post_id)` | 二重いいね防止、「自分がいいね済みか」の判定 |
+| likes | INDEX | `(post_id)` | いいね数の集計 |
+| follows | PK | `(follower_id, followee_id)` | 二重フォロー防止、「フォロー中」一覧 |
+| follows | INDEX | `(followee_id)` | フォロワー一覧・フォロワー数 |
+
+### 外部キーの削除時の動作
+
+すべて `ON DELETE CASCADE`。投稿を削除すると、その `post_images`・`comments`・`likes` も同時に削除される（業務ルール R09）。
+S3 上の画像ファイルは DB のカスケードでは消えないため、アプリ側で削除する（R15）。
+
+---
+
+## 5. 設計判断メモ
+
+| 項目 | 判断 | 理由・将来の見直し |
+|------|------|-------------------|
+| いいね数・コメント数 | `COUNT` で集計して返す（列として持たない） | 整合性を優先し、第三者の操作で数字がずれない。性能問題が出たら `posts.like_count` 等への非正規化を検討 |
+| 画像の保持方法 | ファイルは S3、DB にはキーのみ | DB を肥大化させない。表示 URL は API が署名付き URL に変換 |
+| 画像のテーブル分離 | `post_images` を別テーブルにした | 1 投稿に複数枚。枚数上限の変更が容易 |
+| 削除方式 | 物理削除（論理削除なし） | 学習用に単純化。削除した投稿は復元できない |
+| ユーザー検索 | `ILIKE '%q%'`。インデックスは `lower(handle)` のみ | 受講生規模では全件走査でも十分。件数が増えたら `pg_trgm` の GIN インデックスを追加 |
+| 閲覧数 | 列・テーブルを作らない | 差別化ポイント（インプレッション非表示）。後から安易に追加しない |
+| マイグレーション | Flyway（`db/migration/V1__create_tables.sql` …） | TaskManagement と同様 |

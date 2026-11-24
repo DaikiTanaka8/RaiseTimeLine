@@ -1,0 +1,115 @@
+# API設計
+
+ベース URL: 開発 `http://localhost:8080/api` ／ 本番 `http://<ALB の DNS 名>/api`（nginx が `/api` を Spring Boot へ中継）
+
+## 1. 共通仕様
+
+| 項目 | 内容 |
+|------|------|
+| 形式 | JSON（画像アップロードのみ `multipart/form-data`） |
+| 認証 | ログイン時に発行する JWT を **HttpOnly・SameSite=Lax の Cookie** で保持。「認証」列が ○ の API は未ログインだと 401 |
+| ページング | カーソル方式。`?cursor=<不透明な文字列>` を指定し、レスポンスの `nextCursor` が `null` なら末尾。1 回 20 件 |
+| 日時 | ISO 8601（UTC）。例: `2026-11-24T12:00:00Z` |
+| エラー | [機能要件](機能要件.md) の共通形式 |
+| 非公開情報 | レスポンスに `email`・`password_hash` は含めない（`GET /auth/me` の自分自身のみ `email` を返す） |
+| 反映の考え方 | 一覧系は呼び出し時点の最新状態を返す（リアルタイム更新は行わない） |
+
+### 投稿オブジェクト（`Post`）
+
+```json
+{
+  "id": 101,
+  "body": "今日の勉強メモ",
+  "images": [{ "url": "https://...署名付きURL...", "sortOrder": 0 }],
+  "author": { "handle": "tanaka", "displayName": "田中", "avatarUrl": "https://..." },
+  "createdAt": "2026-11-24T12:00:00Z",
+  "edited": false,
+  "likeCount": 12,
+  "commentCount": 3,
+  "likedByMe": true
+}
+```
+
+`likeCount` / `commentCount` は**全ユーザー分**の件数。`likedByMe` はリクエストしたユーザー自身がいいね済みかどうか。
+**閲覧数（viewCount・impressions）は含めない。**
+
+### ユーザーオブジェクト（`User`）
+
+```json
+{
+  "handle": "tanaka",
+  "displayName": "田中",
+  "bio": "自己紹介",
+  "avatarUrl": "https://...",
+  "followingCount": 5,
+  "followerCount": 8,
+  "followedByMe": false
+}
+```
+
+---
+
+## 2. エンドポイント一覧
+
+### 認証・ユーザー
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| POST | /auth/signup | - | 新規登録（成功時に自動ログイン）。409: メール／handle 重複 | F01 |
+| POST | /auth/login | - | ログイン（Cookie を発行）。401: 認証失敗 | F02 |
+| POST | /auth/logout | ○ | ログアウト（Cookie を破棄） | F02 |
+| GET | /auth/me | ○ | ログイン中の自分の情報 | F02 |
+| GET | /users/{handle} | ○ | プロフィール取得（`User`） | F03 |
+| GET | /users/{handle}/posts | ○ | そのユーザーの投稿一覧（`Post[]`、カーソル） | F03 |
+| PUT | /users/me | ○ | プロフィール更新（表示名・自己紹介・`avatarKey`） | F04 |
+| GET | /users/search | ○ | ユーザー検索。`q`（任意）・`cursor`。`q` 未指定は新規ユーザー一覧 | F15 |
+
+### 投稿
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| GET | /posts | ○ | タイムライン。`tab=all`（既定）または `tab=following`、`cursor` | F07 |
+| POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }` | F05 |
+| GET | /posts/{id} | ○ | 投稿詳細（`Post`） | F08 |
+| PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。画像の差し替えは不可 | F06 |
+| DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除） | F06 |
+
+### コメント
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| GET | /posts/{id}/comments | ○ | コメント一覧（古い順、カーソル） | F08, F09 |
+| POST | /posts/{id}/comments | ○ | コメント投稿。`{ body }` | F09 |
+| PUT | /comments/{id} | ○ | コメント編集（本人のみ） | F10 |
+| DELETE | /comments/{id} | ○ | コメント削除（本人のみ） | F10 |
+
+### いいね
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| POST | /posts/{id}/like | ○ | いいねする。すでにいいね済みでも 200（冪等）。`{ likeCount, likedByMe }` を返す | F11 |
+| DELETE | /posts/{id}/like | ○ | いいねを外す。未いいねでも 200（冪等）。`{ likeCount, likedByMe }` を返す | F11 |
+
+### フォロー
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| POST | /users/{handle}/follow | ○ | フォローする（冪等）。自分自身は 400 | F13 |
+| DELETE | /users/{handle}/follow | ○ | フォロー解除（冪等） | F13 |
+| GET | /users/{handle}/following | ○ | フォロー中一覧（`User[]`、カーソル） | F14 |
+| GET | /users/{handle}/followers | ○ | フォロワー一覧（`User[]`、カーソル） | F14 |
+
+### 画像
+
+| メソッド | パス | 認証 | 説明 | 機能 |
+|---------|------|------|------|------|
+| POST | /images | ○ | 画像を 1 枚アップロードし、`{ imageKey, url }` を返す。投稿作成・プロフィール更新時にキーを指定して紐づける | F12 |
+
+---
+
+## 3. 補足
+
+- パスの `{handle}` は大文字小文字を区別しない。
+- **画像のアップロードは 2 段階**: ① `POST /images` で S3 に保存してキーを受け取る → ② `POST /posts` の `imageKeys` に指定。紐づけられなかった画像（途中でやめた投稿）は孤児として残るため、S3 のライフサイクルルールでの定期削除を検討する（[インフラ構成](インフラ構成.md) 参照）。
+- 画像 URL は有効期限付きの署名付き URL。表示のたびに API が生成する。
+- 他人のリソースへの更新・削除は 403、存在しない（または削除済み）リソースは 404。
