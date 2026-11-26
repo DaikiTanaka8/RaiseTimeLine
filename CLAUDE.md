@@ -62,6 +62,7 @@ RaiseTimeLine/
 │   └── pom.xml
 ├── frontend/         # React アプリケーション
 ├── infra/            # Terraform
+├── prototype/        # HTML/CSS/JS だけの画面モック（index.html を直接開く。本実装には流用しない）
 ├── docs/             # 設計ドキュメント
 └── .claude/          # スラッシュコマンド・フック設定
 ```
