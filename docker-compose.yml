@@ -1,0 +1,17 @@
+# ローカル開発用の PostgreSQL。接続情報はリポジトリ直下の .env から読む（.env.example をコピーして作成）
+services:
+  db:
+    image: postgres:17
+    container_name: raisetimeline-db
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      # TaskManagement（5432）と同時に起動できるようにホスト側は 5433
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
