@@ -10,7 +10,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 - インプレッション数（表示回数・閲覧数）は**画面に表示せず、DB・ログにも保持しない**
 - リポスト（リツイート・引用）機能は**作らない**
 
-現在は**要件定義・設計フェーズ**で、`backend/`・`frontend/`・`infra/` は未着手。
+現在は**実装フェーズ**。`backend/` は認証（F01・F02）まで実装済み。`frontend/`・`infra/` は未着手。
 
 ## ドキュメント（仕様の正）
 
@@ -37,14 +37,14 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 
 ## 技術スタック
 
-TaskManagement と同一バージョン（詳細は `docs/技術スタック.md`）。
+TaskManagement と同一バージョン（詳細は `docs/技術スタック.md`）。ただし DB アクセスは MyBatis。
 
-- **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, Spring Data JPA (Hibernate), Flyway, Spring Security（JWT を HttpOnly Cookie で保持）
+- **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, **MyBatis**（Spring Data JPA・jOOQ は使わない）, Flyway, Spring Security + jjwt（JWT を HttpOnly Cookie で保持）
 - **フロントエンド:** React 19 + Vite（Next.js は対象外）, axios
 - **データベース:** PostgreSQL
 - **インフラ:** AWS（ALB + EC2 + RDS + S3）、Terraform。SSH は開けず SSM で接続
 
-## プロジェクト構成（予定）
+## プロジェクト構成
 
 ```
 RaiseTimeLine/
@@ -52,27 +52,37 @@ RaiseTimeLine/
 │   ├── src/main/java/com/raisetimeline/
 │   │   ├── controller/   # REST コントローラー
 │   │   ├── service/      # ビジネスロジック
-│   │   ├── repository/   # Spring Data JPA リポジトリ
-│   │   ├── entity/       # JPA エンティティ
-│   │   ├── dto/          # リクエスト/レスポンス DTO
+│   │   ├── mapper/       # MyBatis Mapper インターフェース
+│   │   ├── entity/       # テーブルの 1 行を表すクラス
+│   │   ├── dto/          # リクエスト/レスポンス DTO（record）
+│   │   ├── security/     # JWT・ログイン Cookie・認証フィルター
+│   │   ├── exception/    # 例外と共通エラー応答への変換
 │   │   └── config/       # Security・S3 などの設定
 │   ├── src/main/resources/
 │   │   ├── application.properties
+│   │   ├── mapper/       # MyBatis の SQL（*.xml）
+│   │   ├── static/       # 動作確認用の仮画面（React 実装時に削除）
 │   │   └── db/migration/ # Flyway マイグレーションファイル
 │   └── pom.xml
 ├── frontend/         # React アプリケーション
 ├── infra/            # Terraform
 ├── prototype/        # HTML/CSS/JS だけの画面モック（index.html を直接開く。本実装には流用しない）
 ├── docs/             # 設計ドキュメント
+├── docker-compose.yml # ローカル開発用 PostgreSQL（ホスト側ポート 5433）
+├── .env.example      # .env のひな形（DB 接続情報・JWT_SECRET。.env はコミットしない）
 └── .claude/          # スラッシュコマンド・フック設定
 ```
 
 ## バックエンドのコマンド
 
 ```bash
+# 初回のみ: .env を作り、JWT_SECRET に openssl rand -base64 48 の結果を設定する
+cp .env.example .env
+docker compose up -d         # ローカル DB（PostgreSQL 17、ポート 5433）を起動
+
 cd backend
-mvn spring-boot:run          # 開発サーバー起動（ポート 8080）
-mvn test                     # 全テスト実行
+mvn spring-boot:run          # 開発サーバー起動（ポート 8080）。http://localhost:8080/ で仮画面を確認できる
+mvn test                     # 全テスト実行（Testcontainers を使うので Docker が必要）
 mvn test -Dtest=ClassName    # 特定のテストクラスのみ実行
 mvn clean package            # JAR ビルド
 ```
@@ -85,7 +95,8 @@ mvn clean package            # JAR ビルド
 - 日時は UTC で保存
 - いいね数・コメント数は列に持たず `COUNT` で集計する
 - **閲覧数・インプレッションの列やテーブルは作らない**
-- スキーマ変更は必ず Flyway のマイグレーションで行う（既存の `V*__*.sql` は書き換えない）
+- スキーマ変更は必ず Flyway のマイグレーションで行う（既存の `V*__*.sql` は書き換えない）。テーブルは機能を実装するときに追加する（V1 は users のみ）
+- SQL は MyBatis の XML マッパー（`resources/mapper/*.xml`）に書き、値は必ず `#{}` で渡す（`${}` は使わない）
 
 ## 実装時の注意（セキュリティ・仕様）
 

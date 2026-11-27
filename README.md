@@ -112,9 +112,11 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | HTTP クライアント | axios | 1.15.2 |
 | バックエンド | Spring Boot | 4.0.5 |
 | バックエンド ランタイム | Java | 25 |
-| ORM | Spring Data JPA | 4.0.4 |
-| JPA 実装 | Hibernate | 7.2.7.Final |
+| DB アクセス | MyBatis（mybatis-spring-boot-starter） | 4.0.1 |
 | DB マイグレーション | Flyway | 11.14.1 |
+| 認証 | Spring Security + BCrypt | 7.0.x |
+| JWT | jjwt（HttpOnly・SameSite Cookie で保持） | 0.13.0 |
+| テスト用 DB | Testcontainers（PostgreSQL） | 2.0.4 |
 | データベース | PostgreSQL（JDBC ドライバ） | 42.7.10 |
 | 画像ストレージ | Amazon S3 | - |
 | インフラ | AWS（ALB + EC2 + RDS + S3） | - |
@@ -123,8 +125,6 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 
 | 技術 | 用途 |
 |------|------|
-| Spring Security + BCrypt | 認証・パスワードハッシュ |
-| JWT ライブラリ | ログイントークンの発行・検証（HttpOnly・SameSite Cookie で保持） |
 | AWS SDK for Java v2 | S3 への画像保存・署名付き URL の生成 |
 | react-router | 画面遷移 |
 | nginx | EC2 上での画面配信と `/api` のリバースプロキシ |
@@ -136,12 +136,14 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 
 ```
 RaiseTimeLine/
-├── backend/          # Spring Boot アプリケーション（ポート 8080）【未着手】
+├── backend/          # Spring Boot アプリケーション（ポート 8080）【認証まで実装済み】
 │   ├── src/main/java/com/raisetimeline/
 │   │   ├── controller/   # REST コントローラー
 │   │   ├── service/      # ビジネスロジック
-│   │   ├── repository/   # Spring Data JPA リポジトリ
-│   │   ├── entity/       # JPA エンティティ
+│   │   ├── mapper/       # MyBatis Mapper インターフェース（SQL は resources/mapper/*.xml）
+│   │   ├── entity/       # テーブルの 1 行を表すクラス
+│   │   ├── security/     # JWT・ログイン Cookie・認証フィルター
+│   │   ├── exception/    # 例外と共通エラー応答への変換
 │   │   ├── dto/          # リクエスト/レスポンス DTO
 │   │   └── config/       # Security・S3 などの設定
 │   ├── src/main/resources/
@@ -168,14 +170,14 @@ RaiseTimeLine/
 
 ## セットアップ
 
-> **注意:** 現在はドキュメントのみで、アプリケーションのコードはまだありません。以下は実装後の想定手順です（TaskManagement と同じ流れ）。
+> **注意:** 現在はバックエンドの認証（ユーザー登録・ログイン）のみ実装済みです。フロントエンドは未着手のため、動作確認はバックエンドが配信する仮画面（http://localhost:8080/）で行います。
 
 ### 前提条件
 
 - Java 25
 - Maven
 - Node.js（npm）
-- PostgreSQL（ローカルでは Docker での起動を想定）
+- Docker（ローカルの PostgreSQL と、テスト用の Testcontainers で使用）
 - AWS CLI・Terraform（AWS へデプロイする場合）
 
 ### リポジトリのクローン
@@ -185,6 +187,18 @@ git clone https://github.com/DaikiTanaka8/RaiseTimeLine.git
 cd RaiseTimeLine
 ```
 
+### 環境変数（.env）の作成とローカル DB の起動
+
+```bash
+cp .env.example .env
+# .env を開き、DB_PASSWORD を変更し、JWT_SECRET に次のコマンドの結果を設定する
+openssl rand -base64 48
+
+docker compose up -d   # PostgreSQL 17（ホスト側ポート 5433）
+```
+
+`.env` は Git にコミットしません（`.gitignore` 済み）。
+
 ### バックエンド起動
 
 ```bash
@@ -193,7 +207,14 @@ lsof -ti:8080 | xargs kill -9 2>/dev/null || true
 
 cd backend
 mvn spring-boot:run
-# → http://localhost:8080
+# → http://localhost:8080（仮画面: ログイン・新規登録・Hello World）
+```
+
+### バックエンドのテスト
+
+```bash
+cd backend
+mvn test   # Testcontainers が PostgreSQL を起動するため Docker が必要
 ```
 
 ### フロントエンド起動
