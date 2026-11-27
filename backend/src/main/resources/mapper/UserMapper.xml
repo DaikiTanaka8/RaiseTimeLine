@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.raisetimeline.mapper.UserMapper">
+
+    <sql id="userColumns">
+        id, email, password_hash, handle, display_name, bio, avatar_key, created_at, updated_at
+    </sql>
+
+    <select id="findById" resultType="User">
+        SELECT <include refid="userColumns"/>
+        FROM users
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByEmail" resultType="User">
+        SELECT <include refid="userColumns"/>
+        FROM users
+        WHERE email = #{email}
+    </select>
+
+    <select id="existsByEmail" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE email = #{email})
+    </select>
+
+    <select id="existsByHandleIgnoreCase" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE lower(handle) = lower(#{handle}))
+    </select>
+
+    <!-- created_at / updated_at は DB の既定値（UTC）に任せる -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO users (email, password_hash, handle, display_name)
+        VALUES (#{email}, #{passwordHash}, #{handle}, #{displayName})
+    </insert>
+
+</mapper>

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- 仮画面: React 実装時に削除する。ログイン状態に応じて home / login へ振り分ける -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>RaiseTimeLine</title>
+  <script src="/js/auth.js"></script>
+</head>
+<body>
+  <script>
+    callApi('GET', '/auth/me').then((res) => {
+      location.replace(res.status === 200 ? '/home.html' : '/login.html');
+    });
+  </script>
+</body>
+</html>

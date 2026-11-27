@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- 仮画面: React 実装時に削除する（S03 ホームの代わり。ログイン必須） -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ホーム - RaiseTimeLine</title>
+  <style>
+    body { font-family: sans-serif; max-width: 360px; margin: 48px auto; padding: 0 16px; color: #0f1419; }
+    h1 { font-size: 22px; }
+    label { display: block; margin-top: 14px; font-size: 14px; }
+    input { width: 100%; box-sizing: border-box; padding: 8px; margin-top: 4px; font-size: 15px; }
+    button { margin-top: 20px; width: 100%; padding: 10px; font-size: 15px; border: 0; border-radius: 999px; background: #1d9bf0; color: #fff; cursor: pointer; }
+    .error { color: #f4212e; font-size: 13px; margin: 4px 0 0; min-height: 1em; }
+    .note { color: #536471; font-size: 12px; }
+  </style>
+  <script src="/js/auth.js"></script>
+</head>
+<body>
+  <main id="main" hidden>
+    <h1>Hello World, <span id="displayName"></span> さん</h1>
+    <p>@<span id="handle"></span></p>
+    <p class="note">ログイン中の仮画面です（タイムラインは今後実装）</p>
+    <button id="logout" type="button">ログアウト</button>
+  </main>
+  <script>
+    // ログアウト後に「戻る」で bfcache から復元された場合も、ログイン状態を確認し直す
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) location.reload();
+    });
+    callApi('GET', '/auth/me').then((res) => {
+      if (res.status !== 200) {
+        location.replace('/login.html');
+        return;
+      }
+      // XSS 対策のため textContent で表示する
+      document.getElementById('displayName').textContent = res.body.displayName;
+      document.getElementById('handle').textContent = res.body.handle;
+      document.getElementById('main').hidden = false;
+    });
+    document.getElementById('logout').addEventListener('click', async () => {
+      await callApi('POST', '/auth/logout');
+      location.replace('/login.html');
+    });
+  </script>
+</body>
+</html>

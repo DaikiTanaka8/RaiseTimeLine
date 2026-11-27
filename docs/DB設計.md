@@ -184,4 +184,5 @@ S3 上の画像ファイルは DB のカスケードでは消えないため、�
 | 削除方式 | 物理削除（論理削除なし） | 学習用に単純化。削除した投稿は復元できない |
 | ユーザー検索 | `ILIKE '%q%'`。インデックスは `lower(handle)` のみ | 受講生規模では全件走査でも十分。件数が増えたら `pg_trgm` の GIN インデックスを追加 |
 | 閲覧数 | 列・テーブルを作らない | 差別化ポイント（インプレッション非表示）。後から安易に追加しない |
-| マイグレーション | Flyway（`db/migration/V1__create_tables.sql` …） | TaskManagement と同様 |
+| マイグレーション | Flyway（`db/migration/V1__create_users_table.sql` …）。テーブルは機能を実装するときに V2, V3… で追加する | TaskManagement と同様。適用済みのファイルは書き換えない |
+| DB アクセス | MyBatis（SQL は XML マッパーに書く） | 集計・カーソルページングなどの SQL を明示的に書くため。JPA は使わない |
