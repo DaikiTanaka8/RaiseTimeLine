@@ -1,6 +1,7 @@
 package com.raisetimeline.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -11,9 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.raisetimeline.IntegrationTestBase;
+import com.raisetimeline.service.RefreshTokenService;
 import jakarta.servlet.http.Cookie;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -22,33 +23,37 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** F01 ユーザー登録・F02 ログイン／ログアウトの受け入れ条件. */
+/** F01 ユーザー登録・F02 ログイン／再発行／ログアウトの受け入れ条件. */
 class AuthControllerTest extends IntegrationTestBase {
 
-  private static final String COOKIE_NAME = "access_token";
-  private static final Pattern TOKEN = Pattern.compile(COOKIE_NAME + "=([^;]*)");
+  private static final String ACCESS = "access_token";
+  private static final String REFRESH = "refresh_token";
   private static final String INVALID_CREDENTIALS = "メールアドレスまたはパスワードが違います";
 
   @Autowired
   private MockMvc mockMvc;
 
+  @Autowired
+  private RefreshTokenService refreshTokenService;
+
   // ---- F01 ユーザー登録 ----
 
   @Test
-  void 登録に成功すると201とHttpOnlyのログインCookieと自分の情報が返る() throws Exception {
-    signup("taro@example.com", "password1", "Taro", "  太郎  ")
+  void 登録に成功すると201とHttpOnlyの2つのログインCookieと自分の情報が返る() throws Exception {
+    MvcResult result = signup("taro@example.com", "password1", "Taro", "  太郎  ")
         .andExpect(status().isCreated())
-        .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.allOf(
-            org.hamcrest.Matchers.containsString(COOKIE_NAME + "="),
-            org.hamcrest.Matchers.containsString("HttpOnly"),
-            org.hamcrest.Matchers.containsString("SameSite=Lax"),
-            org.hamcrest.Matchers.containsString("Path=/"))))
         .andExpect(jsonPath("$.handle").value("Taro"))
         .andExpect(jsonPath("$.displayName").value("太郎"))
         .andExpect(jsonPath("$.email").value("taro@example.com"))
         .andExpect(jsonPath("$.avatarUrl").value(nullValue()))
         .andExpect(jsonPath("$.passwordHash").doesNotExist())
-        .andExpect(jsonPath("$.id").doesNotExist());
+        .andExpect(jsonPath("$.id").doesNotExist())
+        .andReturn();
+
+    assertThat(setCookie(result, ACCESS))
+        .contains("HttpOnly", "SameSite=Lax", "Path=/;", "Max-Age=900");
+    assertThat(setCookie(result, REFRESH))
+        .contains("HttpOnly", "SameSite=Strict", "Path=/api/auth", "Max-Age=604800");
   }
 
   @Test
@@ -62,10 +67,10 @@ class AuthControllerTest extends IntegrationTestBase {
 
   @Test
   void 登録したCookieでそのままmeを呼べる() throws Exception {
-    String token = tokenFrom(signup("taro@example.com", "password1", "taro", "太郎")
-        .andExpect(status().isCreated()).andReturn());
+    String token = cookieValue(signup("taro@example.com", "password1", "taro", "太郎")
+        .andExpect(status().isCreated()).andReturn(), ACCESS);
 
-    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(COOKIE_NAME, token)))
+    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(ACCESS, token)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.handle").value("taro"));
   }
@@ -109,7 +114,7 @@ class AuthControllerTest extends IntegrationTestBase {
         .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
         .andExpect(jsonPath("$.fieldErrors", hasSize(4)))
         .andExpect(jsonPath("$.fieldErrors[*].field",
-            org.hamcrest.Matchers.containsInAnyOrder("email", "password", "handle", "displayName")));
+            containsInAnyOrder("email", "password", "handle", "displayName")));
   }
 
   @Test
@@ -139,17 +144,19 @@ class AuthControllerTest extends IntegrationTestBase {
         .andExpect(status().isUnsupportedMediaType());
   }
 
-  // ---- F02 ログイン／ログアウト ----
+  // ---- F02 ログイン ----
 
   @Test
-  void 正しい情報でログインすると200とログインCookieが返る() throws Exception {
+  void 正しい情報でログインすると200と2つのログインCookieが返る() throws Exception {
     signup("taro@example.com", "password1", "taro", "太郎").andExpect(status().isCreated());
 
-    login("Taro@Example.com", "password1")
+    MvcResult result = login("Taro@Example.com", "password1")
         .andExpect(status().isOk())
-        .andExpect(header().string(HttpHeaders.SET_COOKIE,
-            org.hamcrest.Matchers.containsString("HttpOnly")))
-        .andExpect(jsonPath("$.email").value("taro@example.com"));
+        .andExpect(jsonPath("$.email").value("taro@example.com"))
+        .andReturn();
+
+    assertThat(setCookie(result, ACCESS)).contains("HttpOnly");
+    assertThat(setCookie(result, REFRESH)).contains("HttpOnly");
   }
 
   @Test
@@ -190,48 +197,152 @@ class AuthControllerTest extends IntegrationTestBase {
 
   @Test
   void 改ざんしたトークンでmeを呼ぶと401() throws Exception {
-    String token = tokenFrom(signup("taro@example.com", "password1", "taro", "太郎").andReturn());
+    String token = cookieValue(
+        signup("taro@example.com", "password1", "taro", "太郎").andReturn(), ACCESS);
     String tampered = token.substring(0, token.length() - 2)
         + (token.endsWith("AA") ? "BB" : "AA");
 
-    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(COOKIE_NAME, tampered)))
+    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(ACCESS, tampered)))
         .andExpect(status().isUnauthorized());
   }
 
   @Test
   void 存在しないユーザーのトークンでmeを呼ぶと401() throws Exception {
-    String token = tokenFrom(signup("taro@example.com", "password1", "taro", "太郎").andReturn());
+    String token = cookieValue(
+        signup("taro@example.com", "password1", "taro", "太郎").andReturn(), ACCESS);
     jdbcTemplate.execute("DELETE FROM users");
 
-    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(COOKIE_NAME, token)))
+    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(ACCESS, token)))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
   }
 
   @Test
-  void ログアウトするとCookieを消す応答が返り_以降Cookieなしのmeは401() throws Exception {
-    String token = tokenFrom(signup("taro@example.com", "password1", "taro", "太郎").andReturn());
+  void リフレッシュトークンはDBにハッシュだけが保存される() throws Exception {
+    String refresh = cookieValue(
+        signup("taro@example.com", "password1", "taro", "太郎").andReturn(), REFRESH);
+
+    List<String> hashes =
+        jdbcTemplate.queryForList("SELECT token_hash FROM refresh_tokens", String.class);
+    assertThat(hashes).hasSize(1);
+    assertThat(hashes.getFirst()).hasSize(64).matches("[0-9a-f]+").isNotEqualTo(refresh);
+  }
+
+  // ---- F02 再発行 ----
+
+  @Test
+  void リフレッシュトークンで再発行すると204と新しい2つのCookieが返り新しいアクセストークンでmeを呼べる()
+      throws Exception {
+    MvcResult signedUp = signup("taro@example.com", "password1", "taro", "太郎").andReturn();
+    String oldRefresh = cookieValue(signedUp, REFRESH);
+
+    MvcResult refreshed = refresh(oldRefresh).andExpect(status().isNoContent()).andReturn();
+    String newAccess = cookieValue(refreshed, ACCESS);
+    String newRefresh = cookieValue(refreshed, REFRESH);
+
+    assertThat(newAccess).isNotEmpty();
+    assertThat(newRefresh).isNotEmpty().isNotEqualTo(oldRefresh);
+    assertThat(setCookie(refreshed, REFRESH)).contains("Path=/api/auth", "HttpOnly");
+    mockMvc.perform(get("/api/auth/me").cookie(new Cookie(ACCESS, newAccess)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.handle").value("taro"));
+    assertThat(countRefreshTokens()).isEqualTo(1);
+  }
+
+  @Test
+  void 一度使ったリフレッシュトークンはもう使えない() throws Exception {
+    String oldRefresh = cookieValue(
+        signup("taro@example.com", "password1", "taro", "太郎").andReturn(), REFRESH);
+    String newRefresh = cookieValue(
+        refresh(oldRefresh).andExpect(status().isNoContent()).andReturn(), REFRESH);
+
+    refresh(oldRefresh).andExpect(status().isUnauthorized());
+    // 新しいほうは使える
+    refresh(newRefresh).andExpect(status().isNoContent());
+  }
+
+  @Test
+  void リフレッシュトークンがない_または不正なら401でCookieは変更しない() throws Exception {
+    mockMvc.perform(post("/api/auth/refresh")
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+    // 複数タブで同時に再発行したとき、負けた側の応答が勝った側の新しい Cookie を消さないこと
+    refresh("not-a-valid-token")
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+  }
+
+  @Test
+  void 期限切れのリフレッシュトークンは401() throws Exception {
+    String refresh = cookieValue(
+        signup("taro@example.com", "password1", "taro", "太郎").andReturn(), REFRESH);
+    jdbcTemplate.update("UPDATE refresh_tokens SET expires_at = expires_at - INTERVAL '8 days'");
+
+    refresh(refresh).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void 定期処理で期限切れのリフレッシュトークンだけを削除する() throws Exception {
+    signup("taro@example.com", "password1", "taro", "太郎").andExpect(status().isCreated());
+    jdbcTemplate.update("UPDATE refresh_tokens SET expires_at = expires_at - INTERVAL '8 days'");
+    String valid = cookieValue(signup("jiro@example.com", "password1", "jiro", "次郎")
+        .andExpect(status().isCreated()).andReturn(), REFRESH);
+
+    assertThat(refreshTokenService.deleteExpired()).isEqualTo(1);
+
+    assertThat(countRefreshTokens()).isEqualTo(1);
+    refresh(valid).andExpect(status().isNoContent());
+  }
+
+  // ---- F02 ログアウト ----
+
+  @Test
+  void ログアウトすると両方のCookieを消しリフレッシュトークンも失効する() throws Exception {
+    MvcResult signedUp = signup("taro@example.com", "password1", "taro", "太郎").andReturn();
+    String access = cookieValue(signedUp, ACCESS);
+    String refresh = cookieValue(signedUp, REFRESH);
 
     MvcResult result = mockMvc.perform(post("/api/auth/logout")
-            .cookie(new Cookie(COOKIE_NAME, token)))
+            .contentType(MediaType.APPLICATION_JSON).content("{}")
+            .cookie(new Cookie(ACCESS, access), new Cookie(REFRESH, refresh)))
         .andExpect(status().isNoContent())
-        .andExpect(header().string(HttpHeaders.SET_COOKIE,
-            org.hamcrest.Matchers.containsString("Max-Age=0")))
         .andReturn();
-    assertThat(tokenFrom(result)).isEmpty();
+    assertThat(cookieValue(result, ACCESS)).isEmpty();
+    assertThat(setCookie(result, ACCESS)).contains("Max-Age=0");
+    assertThat(setCookie(result, REFRESH)).contains("Max-Age=0", "Path=/api/auth");
 
+    assertThat(countRefreshTokens()).isZero();
+    refresh(refresh).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
   }
 
   @Test
-  void 未ログインでのログアウトは401() throws Exception {
-    mockMvc.perform(post("/api/auth/logout")).andExpect(status().isUnauthorized());
+  void 未ログインでのログアウトも204() throws Exception {
+    mockMvc.perform(post("/api/auth/logout")
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isNoContent());
   }
 
   @Test
-  void 仮画面はログインなしで取得できる() throws Exception {
-    mockMvc.perform(get("/login.html")).andExpect(status().isOk());
-    mockMvc.perform(get("/home.html")).andExpect(status().isOk());
+  void 再発行とログアウトはJSON以外だと415でCookieもトークンも変わらない_強制ログアウト対策()
+      throws Exception {
+    MvcResult signedUp = signup("taro@example.com", "password1", "taro", "太郎").andReturn();
+    String refresh = cookieValue(signedUp, REFRESH);
+
+    // 他サイトのフォーム（application/x-www-form-urlencoded）から送られた場合を想定
+    for (String path : List.of("/api/auth/refresh", "/api/auth/logout")) {
+      mockMvc.perform(post(path)
+              .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+              .cookie(new Cookie(REFRESH, refresh)))
+          .andExpect(status().isUnsupportedMediaType())
+          .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    assertThat(countRefreshTokens()).isEqualTo(1);
+    refresh(refresh).andExpect(status().isNoContent());
   }
 
   // ---- ヘルパー ----
@@ -255,11 +366,29 @@ class AuthControllerTest extends IntegrationTestBase {
         .content(json));
   }
 
-  private static String tokenFrom(MvcResult result) {
-    String setCookie = result.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-    assertThat(setCookie).isNotNull();
-    Matcher m = TOKEN.matcher(setCookie);
-    assertThat(m.find()).isTrue();
-    return m.group(1);
+  private ResultActions refresh(String refreshToken) throws Exception {
+    return mockMvc.perform(post("/api/auth/refresh")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{}")
+        .cookie(new Cookie(REFRESH, refreshToken)));
+  }
+
+  private int countRefreshTokens() {
+    return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM refresh_tokens", Integer.class);
+  }
+
+  /** 指定した名前の Set-Cookie ヘッダー全体. */
+  private static String setCookie(MvcResult result, String name) {
+    return result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+        .filter(h -> h.startsWith(name + "="))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(name + " の Set-Cookie がない"));
+  }
+
+  /** 指定した名前の Cookie の値. */
+  private static String cookieValue(MvcResult result, String name) {
+    String header = setCookie(result, name);
+    int end = header.indexOf(';');
+    return header.substring(name.length() + 1, end < 0 ? header.length() : end);
   }
 }

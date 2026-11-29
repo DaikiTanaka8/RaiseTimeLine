@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * ユーザー登録（F01）・ログイン（F02）.
+ *
+ * <p>成功したらリフレッシュトークンも同じトランザクションで発行する
+ * （発行に失敗したときにユーザーだけが登録されて残らないように）.
  */
 @Service
 public class AuthService {
@@ -25,13 +28,18 @@ public class AuthService {
 
   private final UserMapper userMapper;
   private final PasswordEncoder passwordEncoder;
+  private final RefreshTokenService refreshTokenService;
   /** メール未登録時にも照合を行い、応答時間からメールの存在が分からないようにするためのハッシュ. */
   private final String dummyPasswordHash;
 
   /** コンストラクタ. */
-  public AuthService(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+  public AuthService(
+      UserMapper userMapper,
+      PasswordEncoder passwordEncoder,
+      RefreshTokenService refreshTokenService) {
     this.userMapper = userMapper;
     this.passwordEncoder = passwordEncoder;
+    this.refreshTokenService = refreshTokenService;
     this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-timing-1");
   }
 
@@ -41,7 +49,7 @@ public class AuthService {
    * @throws ConflictException メールアドレスまたは handle が使用済み
    */
   @Transactional
-  public User signup(SignupRequest request) {
+  public LoginResult signup(SignupRequest request) {
     ConflictException conflict = ConflictException.ofDuplicates(
         userMapper.existsByEmail(request.email()),
         userMapper.existsByHandleIgnoreCase(request.handle()));
@@ -63,7 +71,7 @@ public class AuthService {
       }
       throw fromDb;
     }
-    return user;
+    return new LoginResult(user, refreshTokenService.issue(user.getId()));
   }
 
   /**
@@ -71,8 +79,8 @@ public class AuthService {
    *
    * @throws InvalidCredentialsException メール未登録・パスワード違い（区別しない）
    */
-  @Transactional(readOnly = true)
-  public User login(LoginRequest request) {
+  @Transactional
+  public LoginResult login(LoginRequest request) {
     if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
       // 登録時に 72 バイト以内に制限しているので、これを超えるパスワードは一致しえない
       throw new InvalidCredentialsException();
@@ -83,7 +91,7 @@ public class AuthService {
     if (user.isEmpty() || !matches) {
       throw new InvalidCredentialsException();
     }
-    return user.get();
+    return new LoginResult(user.get(), refreshTokenService.issue(user.get().getId()));
   }
 
   /**

@@ -16,7 +16,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * 認証・認可の設定. JWT を HttpOnly Cookie で受け取るステートレス構成.
+ * 認証・認可の設定. アクセストークン（JWT）を HttpOnly Cookie で受け取るステートレス構成.
+ *
+ * <p>リフレッシュトークンは /api/auth/refresh・/api/auth/logout の中だけで扱う（AuthController）.
  *
  * <p>CSRF は SameSite=Lax の Cookie と、状態を変える API を JSON 限定にすることで防ぐ
  * （docs/技術スタック.md 3 章）ため、Spring Security の CSRF トークンは使わない.
@@ -24,7 +26,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 public class SecurityConfig {
 
-  /** API の認可ルール. /api/** はログイン必須（登録・ログインを除く）. */
+  /** API の認可ルール. /api/** はログイン必須（登録・ログイン・再発行・ログアウトを除く）. */
   @Bean
   public SecurityFilterChain securityFilterChain(
       HttpSecurity http,
@@ -42,12 +44,14 @@ public class SecurityConfig {
             .authenticationEntryPoint(errorHandler)
             .accessDeniedHandler(errorHandler))
         .authorizeHttpRequests(auth -> auth
-            .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+            .requestMatchers(HttpMethod.POST,
+                "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
+            .permitAll()
             .requestMatchers("/api/**").authenticated()
-            // 仮画面（static/）・エラーページなど API 以外
+            // エラーページなど API 以外
             .anyRequest().permitAll())
         .addFilterBefore(
-            new JwtAuthenticationFilter(jwtService, jwtProperties.cookieName()),
+            new JwtAuthenticationFilter(jwtService, jwtProperties.accessCookieName()),
             UsernamePasswordAuthenticationFilter.class);
     return http.build();
   }

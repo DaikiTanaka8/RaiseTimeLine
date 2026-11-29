@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * ログイン用 JWT（HS256）の発行と検証. subject に users.id を入れる.
+ * アクセストークン（JWT・HS256）の発行と検証. subject に users.id を入れる.
  */
 @Service
 public class JwtService {
@@ -40,7 +40,7 @@ public class JwtService {
               + ".env に openssl rand -base64 48 の結果を設定してください");
     }
     this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-    this.expiration = properties.expiration();
+    this.expiration = properties.accessExpiration();
     this.clock = clock;
     this.parser = Jwts.parser()
         .verifyWith(key)
