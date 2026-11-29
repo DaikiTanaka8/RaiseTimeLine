@@ -15,7 +15,8 @@ class JwtServiceTest {
   private static final Instant NOW = Instant.parse("2026-11-27T00:00:00Z");
 
   private static JwtService serviceAt(Instant now, String secret) {
-    var props = new JwtProperties(secret, Duration.ofDays(7), "access_token", false);
+    var props = new JwtProperties(
+        secret, Duration.ofMinutes(15), Duration.ofDays(7), "access_token", "refresh_token", false);
     return new JwtService(props, Clock.fixed(now, ZoneOffset.UTC));
   }
 
@@ -27,12 +28,13 @@ class JwtServiceTest {
   }
 
   @Test
-  void 有効期限の7日を過ぎたトークンは無効() {
+  void 有効期限の15分を過ぎたトークンは無効() {
     String token = serviceAt(NOW, SECRET).issue(42L);
 
-    assertThat(serviceAt(NOW.plus(Duration.ofDays(6)), SECRET).parseUserId(token)).contains(42L);
-    assertThat(serviceAt(NOW.plus(Duration.ofDays(7)).plusSeconds(1), SECRET).parseUserId(token))
-        .isEmpty();
+    assertThat(serviceAt(NOW.plus(Duration.ofMinutes(14)), SECRET).parseUserId(token))
+        .contains(42L);
+    assertThat(serviceAt(NOW.plus(Duration.ofMinutes(15)).plusSeconds(1), SECRET)
+        .parseUserId(token)).isEmpty();
   }
 
   @Test
