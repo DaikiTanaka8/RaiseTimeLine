@@ -33,6 +33,20 @@
 `likeCount` / `commentCount` は**全ユーザー分**の件数。`likedByMe` はリクエストしたユーザー自身がいいね済みかどうか。
 **閲覧数（viewCount・impressions）は含めない。**
 
+### コメントオブジェクト（`Comment`）
+
+```json
+{
+  "id": 501,
+  "body": "いいですね！",
+  "author": { "handle": "sato", "displayName": "佐藤", "avatarUrl": null },
+  "createdAt": "2026-11-24T12:30:00Z",
+  "edited": false
+}
+```
+
+`author` は投稿オブジェクトと同じ形（`email` は含めない）。`edited` は作成後に編集されたかどうか（R08）。
+
 ### ユーザーオブジェクト（`User`）
 
 ```json
@@ -72,7 +86,7 @@
 | GET | /posts | ○ | タイムライン。`tab=all`（既定）または `tab=following`、`cursor`。応答は `{ items: Post[], nextCursor, newestCursor }`。`newestCursor` は cursor 未指定のときの先頭投稿の位置（新着確認の基準） | F07 |
 | GET | /posts/new-count | ○ | 新着件数。`tab`・`since`（`newestCursor` の値。未指定なら全件が対象）。`since` より新しい**自分以外**の投稿の件数を `{ count }` で返す（最大 100） | F07 |
 | POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }`。201 と `Post` | F05 |
-| GET | /posts/{id} | ○ | 投稿詳細（`Post`） | F08 |
+| GET | /posts/{id} | ○ | 投稿詳細（`Post`）。存在しない（ID が数値でない場合も含む）と 404 | F08 |
 | PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。画像の差し替えは不可 | F06 |
 | DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除） | F06 |
 
@@ -80,16 +94,16 @@
 
 | メソッド | パス | 認証 | 説明 | 機能 |
 |---------|------|------|------|------|
-| GET | /posts/{id}/comments | ○ | コメント一覧（古い順、カーソル） | F08, F09 |
-| POST | /posts/{id}/comments | ○ | コメント投稿。`{ body }` | F09 |
-| PUT | /comments/{id} | ○ | コメント編集（本人のみ） | F10 |
-| DELETE | /comments/{id} | ○ | コメント削除（本人のみ） | F10 |
+| GET | /posts/{id}/comments | ○ | コメント一覧（古い順、カーソル）。応答は `{ items: Comment[], nextCursor }`。投稿がなければ 404 | F08, F09 |
+| POST | /posts/{id}/comments | ○ | コメント投稿。`{ body }`。201 と `Comment`。投稿者は**ログイン中のユーザー**（ボディの値は使わない） | F09 |
+| PUT | /comments/{id} | ○ | コメント編集（本人のみ）。`{ body }`。200 と `Comment`。本文が変わらなければ `edited` は変わらない | F10 |
+| DELETE | /comments/{id} | ○ | コメント削除（本人のみ。投稿者でも他人のコメントは 403）。204 | F10 |
 
 ### いいね
 
 | メソッド | パス | 認証 | 説明 | 機能 |
 |---------|------|------|------|------|
-| POST | /posts/{id}/like | ○ | いいねする。すでにいいね済みでも 200（冪等）。`{ likeCount, likedByMe }` を返す | F11 |
+| POST | /posts/{id}/like | ○ | いいねする。すでにいいね済みでも 200（冪等）。`{ likeCount, likedByMe }` を返す。ボディは空の `{}`（JSON 限定。それ以外は 415） | F11 |
 | DELETE | /posts/{id}/like | ○ | いいねを外す。未いいねでも 200（冪等）。`{ likeCount, likedByMe }` を返す | F11 |
 
 ### フォロー
