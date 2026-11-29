@@ -20,3 +20,15 @@ export const countNewPosts = (tab, since, signal) =>
 
 /** 投稿作成（F05）. 画像（imageKeys）は F12 で対応する. */
 export const createPost = ({ body }) => api.post('/posts', { body }).then((r) => r.data)
+
+/** 投稿詳細（F08）. 存在しなければ 404. */
+export const fetchPost = (id, signal) => api.get(`/posts/${id}`, { signal }).then((r) => r.data)
+
+/**
+ * いいね（F11）. いいね済みでも成功する（冪等）. サーバーは JSON 限定なので空のボディ {} を送る.
+ * @returns {Promise<{ likeCount: number, likedByMe: boolean }>}
+ */
+export const likePost = (id) => api.post(`/posts/${id}/like`, {}).then((r) => r.data)
+
+/** いいね解除（F11）. 未いいねでも成功する（冪等）. */
+export const unlikePost = (id) => api.delete(`/posts/${id}/like`).then((r) => r.data)

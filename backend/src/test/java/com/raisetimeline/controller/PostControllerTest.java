@@ -12,9 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.raisetimeline.IntegrationTestBase;
-import com.raisetimeline.security.JwtService;
-import jakarta.servlet.http.Cookie;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -26,16 +23,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** F05 投稿作成・F07 タイムライン（新着件数を含む）の受け入れ条件. */
+/** F05 投稿作成・F07 タイムライン（新着件数を含む）・F08 投稿詳細の受け入れ条件. */
 class PostControllerTest extends IntegrationTestBase {
 
   private static final LocalDateTime BASE = LocalDateTime.of(2026, 11, 1, 12, 0);
 
   @Autowired
   private MockMvc mockMvc;
-
-  @Autowired
-  private JwtService jwtService;
 
   private long alice;
   private long bob;
@@ -272,22 +266,47 @@ class PostControllerTest extends IntegrationTestBase {
     newCount(alice, "all", "%%%").andExpect(status().isBadRequest());
   }
 
+  // ---- F08 投稿詳細 ----
+
+  @Test
+  void 投稿詳細は全員分のいいね数とコメント数と自分がいいね済みかを返す() throws Exception {
+    long postId = insertPost(alice, "詳細", BASE);
+    jdbcTemplate.update("INSERT INTO likes (user_id, post_id) VALUES (?, ?)", bob, postId);
+    jdbcTemplate.update("INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, 'b')",
+        postId, bob);
+    jdbcTemplate.update("INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, 'c')",
+        postId, carol);
+
+    mockMvc.perform(get("/api/posts/" + postId).cookie(accessCookie(alice)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(postId))
+        .andExpect(jsonPath("$.body").value("詳細"))
+        .andExpect(jsonPath("$.author.handle").value("alice"))
+        .andExpect(jsonPath("$.likeCount").value(1))
+        .andExpect(jsonPath("$.commentCount").value(2))
+        .andExpect(jsonPath("$.likedByMe").value(false))
+        .andExpect(jsonPath("$.viewCount").doesNotExist());
+
+    mockMvc.perform(get("/api/posts/" + postId).cookie(accessCookie(bob)))
+        .andExpect(jsonPath("$.likedByMe").value(true));
+  }
+
+  @Test
+  void 存在しない投稿やIDが数値でない投稿詳細は404() throws Exception {
+    mockMvc.perform(get("/api/posts/99999").cookie(accessCookie(alice)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    mockMvc.perform(get("/api/posts/abc").cookie(accessCookie(alice)))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 未ログインの投稿詳細は401() throws Exception {
+    long postId = insertPost(alice, "詳細", BASE);
+    mockMvc.perform(get("/api/posts/" + postId)).andExpect(status().isUnauthorized());
+  }
+
   // ---- ヘルパー ----
-
-  private long insertUser(String handle, String displayName) {
-    return jdbcTemplate.queryForObject("""
-        INSERT INTO users (email, password_hash, handle, display_name)
-        VALUES (?, 'x', ?, ?) RETURNING id
-        """, Long.class, handle + "@example.com", handle, displayName);
-  }
-
-  private long insertPost(long userId, String body, LocalDateTime createdAt) {
-    Timestamp at = Timestamp.valueOf(createdAt);
-    return jdbcTemplate.queryForObject("""
-        INSERT INTO posts (user_id, body, created_at, updated_at)
-        VALUES (?, ?, ?, ?) RETURNING id
-        """, Long.class, userId, body, at, at);
-  }
 
   private void follow(long follower, long followee) {
     jdbcTemplate.update(
@@ -296,10 +315,6 @@ class PostControllerTest extends IntegrationTestBase {
 
   private int countPosts() {
     return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM posts", Integer.class);
-  }
-
-  private Cookie accessCookie(long userId) {
-    return new Cookie("access_token", jwtService.issue(userId));
   }
 
   private ResultActions createPost(long userId, String json) throws Exception {

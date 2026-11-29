@@ -18,3 +18,6 @@ export function toFormErrors(error) {
   }
   return { fields, message: body?.message ?? 'エラーが発生しました' }
 }
+
+/** HTTP ステータス（通信失敗なら undefined）. */
+export const statusOf = (error) => error?.response?.status

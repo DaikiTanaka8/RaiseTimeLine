@@ -6,13 +6,14 @@ import com.raisetimeline.dto.PostResponse;
 import com.raisetimeline.entity.Post;
 import com.raisetimeline.entity.PostWithAuthor;
 import com.raisetimeline.exception.BadRequestException;
+import com.raisetimeline.exception.NotFoundException;
 import com.raisetimeline.mapper.PostMapper;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 投稿作成（F05）・タイムライン（F07）.
+ * 投稿作成（F05）・タイムライン（F07）・投稿詳細（F08）.
  *
  * <p>閲覧数・インプレッションは数えない. タイムラインや新着件数を取得しても閲覧記録は残さない.
  */
@@ -64,7 +65,19 @@ public class PostService {
     post.setUserId(userId);
     post.setBody(body);
     postMapper.insert(post);
-    return PostResponse.from(postMapper.findByIdWithAuthor(post.getId()).orElseThrow());
+    return PostResponse.from(postMapper.findByIdWithAuthor(post.getId(), userId).orElseThrow());
+  }
+
+  /**
+   * 投稿 1 件（F08）. 閲覧記録は残さない.
+   *
+   * @throws NotFoundException 投稿が存在しない
+   */
+  @Transactional(readOnly = true)
+  public PostResponse getPost(long viewerId, long postId) {
+    return postMapper.findByIdWithAuthor(postId, viewerId)
+        .map(PostResponse::from)
+        .orElseThrow(NotFoundException::post);
   }
 
   /**

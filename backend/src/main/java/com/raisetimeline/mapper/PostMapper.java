@@ -19,7 +19,12 @@ public interface PostMapper {
   /** 登録後、自動採番された id を post に設定する. 日時は DB の既定値. */
   int insert(Post post);
 
-  Optional<PostWithAuthor> findByIdWithAuthor(long id);
+  /**
+   * 投稿 1 件. いいね数・コメント数と、viewerId のユーザーがいいね済みかも取得する.
+   */
+  Optional<PostWithAuthor> findByIdWithAuthor(@Param("id") long id, @Param("viewerId") long viewerId);
+
+  boolean existsById(long id);
 
   /**
    * タイムラインを新しい順（created_at 降順、同時刻は id 降順）に取得する.
