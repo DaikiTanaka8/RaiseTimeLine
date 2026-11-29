@@ -43,7 +43,7 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | No. | 機能 | 説明 |
 |-----|------|------|
 | F01 | ユーザー登録 | メール・パスワード・handle・表示名で登録する。登録後は自動ログイン |
-| F02 | ログイン／ログアウト | メールとパスワードでログインする。JWT を HttpOnly Cookie で保持 |
+| F02 | ログイン／ログアウト | メールとパスワードでログインする。アクセストークン（15 分）とリフレッシュトークン（7 日）を HttpOnly Cookie で保持 |
 | F03 | プロフィール表示 | 表示名・アイコン・自己紹介・フォロー数・フォロワー数・投稿一覧を表示する |
 | F04 | プロフィール編集 | 自分の表示名・自己紹介・アイコンを変更する（handle は変更不可） |
 
@@ -110,12 +110,13 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | フロントエンド | React | 19.2.5 |
 | フロントエンド ビルドツール | Vite | 8.0.10 |
 | HTTP クライアント | axios | 1.15.2 |
+| ルーティング | react-router | 7.18.x |
 | バックエンド | Spring Boot | 4.0.5 |
 | バックエンド ランタイム | Java | 25 |
 | DB アクセス | MyBatis（mybatis-spring-boot-starter） | 4.0.1 |
 | DB マイグレーション | Flyway | 11.14.1 |
 | 認証 | Spring Security + BCrypt | 7.0.x |
-| JWT | jjwt（HttpOnly・SameSite Cookie で保持） | 0.13.0 |
+| JWT | jjwt（アクセストークン。リフレッシュトークンとともに HttpOnly Cookie で保持） | 0.13.0 |
 | テスト用 DB | Testcontainers（PostgreSQL） | 2.0.4 |
 | データベース | PostgreSQL（JDBC ドライバ） | 42.7.10 |
 | 画像ストレージ | Amazon S3 | - |
@@ -126,7 +127,6 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | 技術 | 用途 |
 |------|------|
 | AWS SDK for Java v2 | S3 への画像保存・署名付き URL の生成 |
-| react-router | 画面遷移 |
 | nginx | EC2 上での画面配信と `/api` のリバースプロキシ |
 | Terraform / AWS CLI | インフラのコード化 |
 
@@ -142,7 +142,7 @@ RaiseTimeLine/
 │   │   ├── service/      # ビジネスロジック
 │   │   ├── mapper/       # MyBatis Mapper インターフェース（SQL は resources/mapper/*.xml）
 │   │   ├── entity/       # テーブルの 1 行を表すクラス
-│   │   ├── security/     # JWT・ログイン Cookie・認証フィルター
+│   │   ├── security/     # JWT・ログイン Cookie（アクセス／リフレッシュ）・認証フィルター
 │   │   ├── exception/    # 例外と共通エラー応答への変換
 │   │   ├── dto/          # リクエスト/レスポンス DTO
 │   │   └── config/       # Security・S3 などの設定
@@ -150,7 +150,12 @@ RaiseTimeLine/
 │   │   ├── application.properties
 │   │   └── db/migration/ # Flyway マイグレーションファイル
 │   └── pom.xml
-├── frontend/         # React アプリケーション（ポート 5173）【未着手】
+├── frontend/         # React アプリケーション（ポート 5173）【ログイン・新規登録まで実装済み】
+│   └── src/
+│       ├── api/          # axios（401 時の自動リフレッシュ）と API 呼び出し
+│       ├── auth/         # ログイン状態（AuthContext）
+│       ├── components/   # 共通部品・ルートガード
+│       └── pages/        # 画面（S01 ログイン・S02 新規登録・S03 ホーム（仮））
 ├── infra/            # Terraform【未着手】
 ├── .claude/          # Claude Code 用の設定・スラッシュコマンド
 ├── docs/             # 設計ドキュメント
@@ -170,7 +175,7 @@ RaiseTimeLine/
 
 ## セットアップ
 
-> **注意:** 現在はバックエンドの認証（ユーザー登録・ログイン）のみ実装済みです。フロントエンドは未着手のため、動作確認はバックエンドが配信する仮画面（http://localhost:8080/）で行います。
+> **注意:** 現在は認証（ユーザー登録・ログイン・ログアウト）のみ実装済みです。バックエンドとフロントエンドを両方起動し、http://localhost:5173 で動作を確認します（ログイン後のホームは「ログイン成功」を表示する仮画面）。
 
 ### 前提条件
 
@@ -207,7 +212,7 @@ lsof -ti:8080 | xargs kill -9 2>/dev/null || true
 
 cd backend
 mvn spring-boot:run
-# → http://localhost:8080（仮画面: ログイン・新規登録・Hello World）
+# → http://localhost:8080/api（API のみ。画面はフロントエンドから）
 ```
 
 ### バックエンドのテスト
@@ -226,7 +231,7 @@ lsof -ti:5173 | xargs kill -9 2>/dev/null || true
 cd frontend
 npm install
 npm run dev
-# → http://localhost:5173
+# → http://localhost:5173（/api はバックエンドの 8080 へプロキシ）
 ```
 
 Claude Code では `/start-backend`・`/start-frontend` のスラッシュコマンドでも起動できます（[.claude/commands/](.claude/commands/)）。
@@ -252,6 +257,7 @@ Claude Code では `/start-backend`・`/start-frontend` のスラッシュコマ
 |---------|------|------|
 | POST | /auth/signup | 新規登録（成功時に自動ログイン） |
 | POST | /auth/login | ログイン |
+| POST | /auth/refresh | アクセストークンの再発行 |
 | POST | /auth/logout | ログアウト |
 | GET | /auth/me | ログイン中の自分の情報 |
 | GET | /users/{handle} | プロフィール取得 |
@@ -300,7 +306,7 @@ Claude Code では `/start-backend`・`/start-frontend` のスラッシュコマ
 
 ## DB 設計
 
-テーブルは 6 つです。詳細は [docs/DB設計.md](docs/DB設計.md) を参照してください。
+テーブルは 7 つです。詳細は [docs/DB設計.md](docs/DB設計.md) を参照してください。
 
 | テーブル | 説明 |
 |---------|------|
@@ -310,6 +316,7 @@ Claude Code では `/start-backend`・`/start-frontend` のスラッシュコマ
 | comments | 投稿へのコメント |
 | likes | 投稿へのいいね（誰がどの投稿にいいねしたか） |
 | follows | フォロー関係 |
+| refresh_tokens | ログイン状態を延長するリフレッシュトークン（ハッシュのみ保存） |
 
 ```mermaid
 erDiagram
