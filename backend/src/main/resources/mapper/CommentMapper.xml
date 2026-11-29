@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.raisetimeline.mapper.CommentMapper">
+
+    <!-- コメントした人の email は本人以外に返さないため取得しない -->
+    <sql id="commentWithAuthorColumns">
+        c.id, c.body, c.created_at, c.updated_at,
+        u.handle AS author_handle,
+        u.display_name AS author_display_name,
+        u.avatar_key AS author_avatar_key
+    </sql>
+
+    <!-- created_at / updated_at は DB の既定値（UTC）に任せる -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO comments (post_id, user_id, body)
+        VALUES (#{postId}, #{userId}, #{body})
+    </insert>
+
+    <select id="findById" resultType="Comment">
+        SELECT id, post_id, user_id, body, created_at, updated_at
+        FROM comments
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByIdWithAuthor" resultType="CommentWithAuthor">
+        SELECT <include refid="commentWithAuthorColumns"/>
+        FROM comments c
+        JOIN users u ON u.id = c.user_id
+        WHERE c.id = #{id}
+    </select>
+
+    <!-- カーソル方式: (created_at, id) が前回の末尾より大きいものを古い順に取得する（R14） -->
+    <select id="findByPostId" resultType="CommentWithAuthor">
+        SELECT <include refid="commentWithAuthorColumns"/>
+        FROM comments c
+        JOIN users u ON u.id = c.user_id
+        WHERE c.post_id = #{postId}
+        <if test="cursorCreatedAt != null">
+            AND (c.created_at, c.id) &gt; (#{cursorCreatedAt}, #{cursorId})
+        </if>
+        ORDER BY c.created_at, c.id
+        LIMIT #{limit}
+    </select>
+
+    <update id="updateBody">
+        UPDATE comments
+        SET body = #{body},
+            updated_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM comments WHERE id = #{id}
+    </delete>
+
+</mapper>

@@ -37,9 +37,7 @@ public record PostResponse(
   /**
    * 投稿と投稿者から作る. DB の日時は UTC.
    *
-   * <p>画像（F12）・いいね（F11）・コメント（F09）は未実装のため、画像は空、件数は 0、likedByMe は false.
-   * 各機能の実装時に、一覧の投稿分をまとめて取得した値に置き換える.
-   * avatarUrl も画像機能ができるまで常に null.
+   * <p>画像（F12）は未実装のため常に空. avatarUrl も画像機能ができるまで常に null.
    */
   public static PostResponse from(PostWithAuthor post) {
     return new PostResponse(
@@ -49,8 +47,8 @@ public record PostResponse(
         new Author(post.getAuthorHandle(), post.getAuthorDisplayName(), null),
         post.getCreatedAt().toInstant(ZoneOffset.UTC),
         post.getUpdatedAt().isAfter(post.getCreatedAt()),
-        0,
-        0,
-        false);
+        post.getLikeCount(),
+        post.getCommentCount(),
+        post.isLikedByMe());
   }
 }

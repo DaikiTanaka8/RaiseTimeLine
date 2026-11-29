@@ -3,12 +3,19 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.raisetimeline.mapper.PostMapper">
 
-    <!-- 投稿者の email は本人以外に返さないため取得しない -->
+    <!--
+      投稿者の email は本人以外に返さないため取得しない.
+      いいね数・コメント数・いいね済みかは相関サブクエリで同じ SQL の中で取得する（投稿ごとに SQL を発行しない. N+1 対策）.
+      どれもインデックス（likes の主キーと post_id、comments の post_id）で引ける. #{viewerId} は呼び出し側で渡す
+    -->
     <sql id="postWithAuthorColumns">
         p.id, p.body, p.created_at, p.updated_at,
         u.handle AS author_handle,
         u.display_name AS author_display_name,
-        u.avatar_key AS author_avatar_key
+        u.avatar_key AS author_avatar_key,
+        (SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS like_count,
+        (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
+        EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = #{viewerId}) AS liked_by_me
     </sql>
 
     <!-- 「フォロー中」: 自分とフォロー中ユーザーの投稿（R11） -->
@@ -28,6 +35,10 @@
         FROM posts p
         JOIN users u ON u.id = p.user_id
         WHERE p.id = #{id}
+    </select>
+
+    <select id="existsById" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM posts WHERE id = #{id})
     </select>
 
     <!-- カーソル方式: (created_at, id) が前回の末尾より小さいものを新しい順に取得する（R10・R14） -->

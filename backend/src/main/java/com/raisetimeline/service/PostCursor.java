@@ -8,12 +8,13 @@ import java.time.format.DateTimeParseException;
 import java.util.Base64;
 
 /**
- * タイムライン上の位置（カーソル）. 投稿の (created_at, id) の組.
+ * 一覧上の位置（カーソル）. 投稿またはコメントの (created_at, id) の組.
+ * タイムライン（新しい順）とコメント一覧（古い順）の両方で使う.
  *
  * <p>API では中身を意識させないよう Base64URL にした文字列（不透明な値）でやり取りする.
  *
- * @param createdAt 投稿日時（UTC）
- * @param id 投稿 ID（同時刻の投稿の並びを決める）
+ * @param createdAt 作成日時（UTC）
+ * @param id 投稿 ID またはコメント ID（同時刻の並びを決める）
  */
 public record PostCursor(LocalDateTime createdAt, long id) {
 
