@@ -70,8 +70,11 @@ public class AuthController {
   /**
    * リフレッシュトークンでアクセストークンを再発行する. リフレッシュトークンも新しいものに入れ替える.
    * 失敗したときは両方の Cookie を消して 401 を返す（フロントはログイン画面へ）.
+   *
+   * <p>ログイン不要の API なので、他サイトのフォームから送られて Cookie を消されない（強制ログアウト）よう
+   * JSON 限定にする（JSON の POST は他サイトからだと CORS のプリフライトで止まる）. ボディは空の {} でよい.
    */
-  @PostMapping("/refresh")
+  @PostMapping(path = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<ErrorResponse> refresh(HttpServletRequest request) {
     return authCookieService.readRefreshToken(request)
         .flatMap(refreshTokenService::rotate)
@@ -83,8 +86,11 @@ public class AuthController {
             .body(ErrorResponse.of("UNAUTHORIZED", "ログインしてください")));
   }
 
-  /** ログアウト. リフレッシュトークンを失効させ、両方の Cookie を消す. 未ログインでも 204（冪等）. */
-  @PostMapping("/logout")
+  /**
+   * ログアウト. リフレッシュトークンを失効させ、両方の Cookie を消す. 未ログインでも 204（冪等）.
+   * 再発行と同じ理由で JSON 限定にする. ボディは空の {} でよい.
+   */
+  @PostMapping(path = "/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Void> logout(HttpServletRequest request) {
     authCookieService.readRefreshToken(request).ifPresent(refreshTokenService::revoke);
     return withClearedCookies(ResponseEntity.status(HttpStatus.NO_CONTENT)).build();

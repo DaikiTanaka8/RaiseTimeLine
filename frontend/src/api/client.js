@@ -23,7 +23,8 @@ export function setAuthFailureHandler(handler) {
 
 function refreshOnce() {
   if (!refreshing) {
-    refreshing = api.post('/auth/refresh').finally(() => {
+    // サーバーは JSON 限定（強制ログアウト対策）なので、空のボディ {} を JSON で送る
+    refreshing = api.post('/auth/refresh', {}).finally(() => {
       refreshing = null
     })
   }

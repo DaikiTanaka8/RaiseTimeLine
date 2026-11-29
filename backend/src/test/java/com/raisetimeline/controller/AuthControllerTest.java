@@ -259,7 +259,8 @@ class AuthControllerTest extends IntegrationTestBase {
 
   @Test
   void リフレッシュトークンがない_または不正なら401で両方のCookieを消す() throws Exception {
-    MvcResult result = mockMvc.perform(post("/api/auth/refresh"))
+    MvcResult result = mockMvc.perform(post("/api/auth/refresh")
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
         .andReturn();
@@ -297,6 +298,7 @@ class AuthControllerTest extends IntegrationTestBase {
     String refresh = cookieValue(signedUp, REFRESH);
 
     MvcResult result = mockMvc.perform(post("/api/auth/logout")
+            .contentType(MediaType.APPLICATION_JSON).content("{}")
             .cookie(new Cookie(ACCESS, access), new Cookie(REFRESH, refresh)))
         .andExpect(status().isNoContent())
         .andReturn();
@@ -311,7 +313,28 @@ class AuthControllerTest extends IntegrationTestBase {
 
   @Test
   void 未ログインでのログアウトも204() throws Exception {
-    mockMvc.perform(post("/api/auth/logout")).andExpect(status().isNoContent());
+    mockMvc.perform(post("/api/auth/logout")
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void 再発行とログアウトはJSON以外だと415でCookieもトークンも変わらない_強制ログアウト対策()
+      throws Exception {
+    MvcResult signedUp = signup("taro@example.com", "password1", "taro", "太郎").andReturn();
+    String refresh = cookieValue(signedUp, REFRESH);
+
+    // 他サイトのフォーム（application/x-www-form-urlencoded）から送られた場合を想定
+    for (String path : List.of("/api/auth/refresh", "/api/auth/logout")) {
+      mockMvc.perform(post(path)
+              .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+              .cookie(new Cookie(REFRESH, refresh)))
+          .andExpect(status().isUnsupportedMediaType())
+          .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    assertThat(countRefreshTokens()).isEqualTo(1);
+    refresh(refresh).andExpect(status().isNoContent());
   }
 
   // ---- ヘルパー ----
@@ -336,7 +359,10 @@ class AuthControllerTest extends IntegrationTestBase {
   }
 
   private ResultActions refresh(String refreshToken) throws Exception {
-    return mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie(REFRESH, refreshToken)));
+    return mockMvc.perform(post("/api/auth/refresh")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{}")
+        .cookie(new Cookie(REFRESH, refreshToken)));
   }
 
   private int countRefreshTokens() {
