@@ -1,0 +1,49 @@
+package com.raisetimeline.mapper;
+
+import com.raisetimeline.entity.Post;
+import com.raisetimeline.entity.PostWithAuthor;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+/**
+ * posts テーブルへのアクセス. SQL は resources/mapper/PostMapper.xml に書く.
+ *
+ * <p>位置（カーソル）は (created_at, id) の組で表す. 日時は UTC.
+ */
+@Mapper
+public interface PostMapper {
+
+  /** 登録後、自動採番された id を post に設定する. 日時は DB の既定値. */
+  int insert(Post post);
+
+  Optional<PostWithAuthor> findByIdWithAuthor(long id);
+
+  /**
+   * タイムラインを新しい順（created_at 降順、同時刻は id 降順）に取得する.
+   *
+   * @param following true なら自分とフォロー中ユーザーの投稿だけ（R11）
+   * @param cursorCreatedAt この位置より古い投稿を取得する. null なら先頭から
+   * @param limit 取得する最大件数
+   */
+  List<PostWithAuthor> findTimeline(
+      @Param("viewerId") long viewerId,
+      @Param("following") boolean following,
+      @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+      @Param("cursorId") Long cursorId,
+      @Param("limit") int limit);
+
+  /**
+   * 指定位置より新しい、自分以外の投稿の件数を数える. max 件で数えるのをやめる.
+   *
+   * @param sinceCreatedAt null なら全件が対象
+   */
+  int countNewer(
+      @Param("viewerId") long viewerId,
+      @Param("following") boolean following,
+      @Param("sinceCreatedAt") LocalDateTime sinceCreatedAt,
+      @Param("sinceId") Long sinceId,
+      @Param("max") int max);
+}

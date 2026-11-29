@@ -47,6 +47,12 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of("VALIDATION_ERROR", "リクエストの形式が正しくありません"));
   }
 
+  @ExceptionHandler(BadRequestException.class)
+  public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException e) {
+    return ResponseEntity.badRequest()
+        .body(new ErrorResponse(e.getCode(), e.getMessage(), e.getFieldErrors()));
+  }
+
   @ExceptionHandler(ConflictException.class)
   public ResponseEntity<ErrorResponse> handleConflict(ConflictException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
