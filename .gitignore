@@ -27,3 +27,6 @@ infra/.terraform/
 !*.tfvars.example
 crash.log
 infra/db-password.txt
+
+# フロントエンドのビルド生成物
+frontend/dist/
