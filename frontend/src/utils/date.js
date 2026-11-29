@@ -1,0 +1,22 @@
+/** 日時の表示. API は UTC（ISO 8601）で返し、画面ではブラウザのタイムゾーンで表示する（R13）. */
+
+const pad = (n) => String(n).padStart(2, '0')
+
+/** 例: 2026/11/24 21:00. */
+export function formatAbsolute(iso) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 例: たった今 / 5分前 / 3時間前 / 2日前 / 11月24日 / 2025年11月24日. */
+export function formatRelative(iso, now = Date.now()) {
+  const d = new Date(iso)
+  const sec = (now - d.getTime()) / 1000
+  if (sec < 60) return 'たった今'
+  if (sec < 3600) return `${Math.floor(sec / 60)}分前`
+  if (sec < 86400) return `${Math.floor(sec / 3600)}時間前`
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}日前`
+  return d.getFullYear() === new Date(now).getFullYear()
+    ? `${d.getMonth() + 1}月${d.getDate()}日`
+    : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+}
