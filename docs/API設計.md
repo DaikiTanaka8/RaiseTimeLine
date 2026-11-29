@@ -8,11 +8,11 @@
 |------|------|
 | 形式 | JSON（画像アップロードのみ `multipart/form-data`） |
 | 認証 | ログイン時にアクセストークン（JWT・15 分）とリフレッシュトークン（7 日）を **HttpOnly の Cookie** で発行。「認証」列が ○ の API はアクセストークンがない・期限切れだと 401。フロントは 401 を受けたら `POST /auth/refresh` で再発行して 1 回だけ再送する |
-| ページング | カーソル方式。`?cursor=<不透明な文字列>` を指定し、レスポンスの `nextCursor` が `null` なら末尾。1 回 20 件 |
+| ページング | カーソル方式。`?cursor=<不透明な文字列>` を指定し、レスポンスの `nextCursor` が `null` なら末尾。1 回 20 件。応答は `{ "items": [...], "nextCursor": "..." }` の形 |
 | 日時 | ISO 8601（UTC）。例: `2026-11-24T12:00:00Z` |
 | エラー | [機能要件](機能要件.md) の共通形式 |
 | 非公開情報 | レスポンスに `email`・`password_hash` は含めない（`GET /auth/me` の自分自身のみ `email` を返す） |
-| 反映の考え方 | 一覧系は呼び出し時点の最新状態を返す（リアルタイム更新は行わない） |
+| 反映の考え方 | 一覧系は呼び出し時点の最新状態を返す（リアルタイム配信は行わない）。タイムラインのみ、フロントが 30 秒ごとに `GET /posts/new-count` で新着件数を確認する（F07） |
 
 ### 投稿オブジェクト（`Post`）
 
@@ -69,8 +69,9 @@
 
 | メソッド | パス | 認証 | 説明 | 機能 |
 |---------|------|------|------|------|
-| GET | /posts | ○ | タイムライン。`tab=all`（既定）または `tab=following`、`cursor` | F07 |
-| POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }` | F05 |
+| GET | /posts | ○ | タイムライン。`tab=all`（既定）または `tab=following`、`cursor`。応答は `{ items: Post[], nextCursor, newestCursor }`。`newestCursor` は cursor 未指定のときの先頭投稿の位置（新着確認の基準） | F07 |
+| GET | /posts/new-count | ○ | 新着件数。`tab`・`since`（`newestCursor` の値。未指定なら全件が対象）。`since` より新しい**自分以外**の投稿の件数を `{ count }` で返す（最大 100） | F07 |
+| POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }`。201 と `Post` | F05 |
 | GET | /posts/{id} | ○ | 投稿詳細（`Post`） | F08 |
 | PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。画像の差し替えは不可 | F06 |
 | DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除） | F06 |

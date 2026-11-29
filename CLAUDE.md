@@ -10,7 +10,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 - インプレッション数（表示回数・閲覧数）は**画面に表示せず、DB・ログにも保持しない**
 - リポスト（リツイート・引用）機能は**作らない**
 
-現在は**実装フェーズ**。`backend/` と `frontend/` は認証（F01・F02）まで実装済み（フロントのホームは「ログイン成功」を表示する仮画面）。`infra/` は未着手。
+現在は**実装フェーズ**。`backend/` と `frontend/` は認証（F01・F02）、投稿作成（F05。本文のみで画像は未対応）、タイムライン（F07。新着バナー付き）まで実装済み。`infra/` は未着手。
 
 ## ドキュメント（仕様の正）
 
@@ -240,6 +240,7 @@ cd frontend && npm run dev
 | GET | /users/{handle}/following | フォロー中一覧 |
 | GET | /users/{handle}/followers | フォロワー一覧 |
 | GET | /posts | タイムライン（`tab=all` / `following`） |
+| GET | /posts/new-count | タイムラインの新着件数（`since` より新しい自分以外の投稿） |
 | POST | /posts | 投稿作成 |
 | GET | /posts/{id} | 投稿詳細 |
 | PUT / DELETE | /posts/{id} | 投稿編集 / 削除（本人のみ） |
