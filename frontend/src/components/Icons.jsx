@@ -64,3 +64,38 @@ export function ArrowUpIcon() {
     </Svg>
   )
 }
+
+/** いいね済み（塗りつぶし）. */
+export function HeartFillIcon() {
+  return (
+    <Svg>
+      <path
+        d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
+/** [⋯] メニュー. */
+export function MoreIcon() {
+  return (
+    <Svg>
+      <circle cx="5" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.8" fill="currentColor" />
+    </Svg>
+  )
+}
+
+/** 戻る（←）. */
+export function BackIcon() {
+  return (
+    <Svg>
+      <path d="M19 12H5m6-6-6 6 6 6" {...line} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  )
+}

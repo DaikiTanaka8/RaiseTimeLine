@@ -2,10 +2,11 @@
 
 const pad = (n) => String(n).padStart(2, '0')
 
-/** 例: 2026/11/24 21:00. */
-export function formatAbsolute(iso) {
+/** 例: 2026/11/24 21:00. withSeconds なら 2026/11/24 21:00:05（投稿詳細. F08）. */
+export function formatAbsolute(iso, withSeconds = false) {
   const d = new Date(iso)
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}${withSeconds ? `:${pad(d.getSeconds())}` : ''}`
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${time}`
 }
 
 /** 例: たった今 / 5分前 / 3時間前 / 2日前 / 11月24日 / 2025年11月24日. */

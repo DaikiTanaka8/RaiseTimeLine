@@ -2,6 +2,7 @@ import axios from 'axios'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { fetchTimeline } from '../api/postApi.js'
 import { useNewPostsCount } from '../hooks/useNewPostsCount.js'
+import { useToast } from '../toast/useToast.js'
 import InfiniteScrollSentinel from './InfiniteScrollSentinel.jsx'
 import NewPostsBanner from './NewPostsBanner.jsx'
 import PostCard from './PostCard.jsx'
@@ -21,8 +22,10 @@ function appendUnique(items, more) {
  * 新着件数を定期的に確認し、あれば上部にバナーを出す（押すと onReload）.
  *
  * ref で prepend(post) を公開する（自分が投稿した直後に先頭へ追加するため）.
+ * いいね（F11）の結果は一覧の該当投稿に反映し、削除済みの投稿は一覧から除く.
  */
 export default function Timeline({ tab, onReload, ref }) {
+  const showToast = useToast()
   const [items, setItems] = useState([])
   const [nextCursor, setNextCursor] = useState(null)
   const [newestCursor, setNewestCursor] = useState(null)
@@ -85,6 +88,15 @@ export default function Timeline({ tab, onReload, ref }) {
     load(loadedFirstPage ? nextCursor : null)
   }
 
+  /** 1 件の投稿の一部（いいね数など）を書き換える. */
+  const updatePost = (id, patch) =>
+    setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+
+  const removePost = (id) => {
+    setItems((prev) => prev.filter((p) => p.id !== id))
+    showToast('投稿が見つかりません', 'error')
+  }
+
   useImperativeHandle(
     ref,
     () => ({
@@ -100,7 +112,12 @@ export default function Timeline({ tab, onReload, ref }) {
       <NewPostsBanner count={newCount} onClick={onReload} />
 
       {items.map((post) => (
-        <PostCard key={post.id} post={post} />
+        <PostCard
+          key={post.id}
+          post={post}
+          onChange={(patch) => updatePost(post.id, patch)}
+          onGone={() => removePost(post.id)}
+        />
       ))}
 
       {status === 'idle' && <InfiniteScrollSentinel onReach={loadMore} itemCount={items.length} />}
