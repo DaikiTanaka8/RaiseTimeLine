@@ -8,11 +8,18 @@ import { useAuth } from '../auth/useAuth.js'
 export default function HomePage() {
   const { user, logout } = useAuth()
   const [loggingOut, setLoggingOut] = useState(false)
+  const [error, setError] = useState('')
 
   const handleLogout = async () => {
+    setError('')
     setLoggingOut(true)
-    // user が null になると RequireAuth が S01 へリダイレクトする
-    await logout()
+    try {
+      // 成功して user が null になると RequireAuth が S01 へリダイレクトする
+      await logout()
+    } catch {
+      setError('ログアウトに失敗しました。通信状態を確認して、もう一度お試しください')
+      setLoggingOut(false)
+    }
   }
 
   return (
@@ -27,6 +34,11 @@ export default function HomePage() {
           <b>{user.displayName}</b> さん（@{user.handle}）としてログインしています。
         </p>
         <p className="muted">タイムラインは今後実装します。</p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <button
           className="btn btn-outline btn-block"
           type="button"

@@ -4,11 +4,11 @@ import com.raisetimeline.dto.ErrorResponse;
 import com.raisetimeline.dto.LoginRequest;
 import com.raisetimeline.dto.MeResponse;
 import com.raisetimeline.dto.SignupRequest;
-import com.raisetimeline.entity.User;
 import com.raisetimeline.security.AuthCookieService;
 import com.raisetimeline.security.AuthUser;
 import com.raisetimeline.security.JwtService;
 import com.raisetimeline.service.AuthService;
+import com.raisetimeline.service.LoginResult;
 import com.raisetimeline.service.RefreshTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -52,24 +52,21 @@ public class AuthController {
   /** 新規登録. 成功したらそのままログイン状態にする. */
   @PostMapping(path = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<MeResponse> signup(@Valid @RequestBody SignupRequest request) {
-    User user = authService.signup(request);
-    return withLoginCookies(ResponseEntity.status(HttpStatus.CREATED), user.getId(),
-        refreshTokenService.issue(user.getId()))
-        .body(MeResponse.from(user));
+    return loginResponse(ResponseEntity.status(HttpStatus.CREATED), authService.signup(request));
   }
 
   /** ログイン. */
   @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<MeResponse> login(@Valid @RequestBody LoginRequest request) {
-    User user = authService.login(request);
-    return withLoginCookies(ResponseEntity.ok(), user.getId(),
-        refreshTokenService.issue(user.getId()))
-        .body(MeResponse.from(user));
+    return loginResponse(ResponseEntity.ok(), authService.login(request));
   }
 
   /**
    * リフレッシュトークンでアクセストークンを再発行する. リフレッシュトークンも新しいものに入れ替える.
-   * 失敗したときは両方の Cookie を消して 401 を返す（フロントはログイン画面へ）.
+   * 失敗したときは 401（フロントはログイン画面へ）.
+   *
+   * <p>失敗しても Cookie は消さない. 複数タブで同時に再発行すると、負けた側の応答が
+   * 勝った側で受け取ったばかりの新しい Cookie を消してしまうため.
    *
    * <p>ログイン不要の API なので、他サイトのフォームから送られて Cookie を消されない（強制ログアウト）よう
    * JSON 限定にする（JSON の POST は他サイトからだと CORS のプリフライトで止まる）. ボディは空の {} でよい.
@@ -82,7 +79,7 @@ public class AuthController {
             ResponseEntity.status(HttpStatus.NO_CONTENT), rotation.userId(),
             rotation.refreshToken())
             .<ErrorResponse>build())
-        .orElseGet(() -> withClearedCookies(ResponseEntity.status(HttpStatus.UNAUTHORIZED))
+        .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
             .body(ErrorResponse.of("UNAUTHORIZED", "ログインしてください")));
   }
 
@@ -100,6 +97,12 @@ public class AuthController {
   @GetMapping("/me")
   public MeResponse me(@AuthenticationPrincipal AuthUser authUser) {
     return MeResponse.from(authService.getCurrentUser(authUser.id()));
+  }
+
+  private ResponseEntity<MeResponse> loginResponse(
+      ResponseEntity.BodyBuilder builder, LoginResult result) {
+    return withLoginCookies(builder, result.user().getId(), result.refreshToken())
+        .body(MeResponse.from(result.user()));
   }
 
   private ResponseEntity.BodyBuilder withLoginCookies(

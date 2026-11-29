@@ -170,7 +170,7 @@ erDiagram
 | expires_at | TIMESTAMP | ○ | 有効期限（発行から 7 日） |
 | created_at | TIMESTAMP | ○ | 発行日時 |
 
-使うたびに行を削除して新しい行を作る（ローテーション）。ログアウトで行を削除する。期限切れの行は、そのユーザーのログイン・登録時に削除する。
+使うたびに行を削除して新しい行を作る（ローテーション）。ログアウトで行を削除する。期限切れの行は、毎日 UTC 4 時の定期処理（`@Scheduled`）でまとめて削除する。
 
 ---
 
@@ -189,7 +189,7 @@ erDiagram
 | follows | PK | `(follower_id, followee_id)` | 二重フォロー防止、「フォロー中」一覧 |
 | follows | INDEX | `(followee_id)` | フォロワー一覧・フォロワー数 |
 | refresh_tokens | UNIQUE | `token_hash` | トークンからの検索・重複防止 |
-| refresh_tokens | INDEX | `(user_id)` | ユーザーごとの期限切れトークンの削除 |
+| refresh_tokens | INDEX | `(user_id)` | ユーザー削除時のカスケード削除 |
 
 ### 外部キーの削除時の動作
 

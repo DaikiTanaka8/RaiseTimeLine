@@ -40,13 +40,13 @@ export default function AuthProvider({ children }) {
     setUser(await authApi.signup(values))
   }, [])
 
+  /**
+   * ログアウトする. 失敗したらエラーを投げ、ログイン状態のままにする
+   * （サーバーのリフレッシュトークンが残っているのに画面だけログアウトしたように見せないため）.
+   */
   const logout = useCallback(async () => {
-    try {
-      await authApi.logout()
-    } finally {
-      // 通信に失敗しても画面上はログアウトする
-      setUser(null)
-    }
+    await authApi.logout()
+    setUser(null)
   }, [])
 
   const value = useMemo(

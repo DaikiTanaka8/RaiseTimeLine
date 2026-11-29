@@ -22,10 +22,9 @@
         WHERE token_hash = #{tokenHash}
     </delete>
 
-    <delete id="deleteExpiredByUserId">
+    <delete id="deleteExpired">
         DELETE FROM refresh_tokens
-        WHERE user_id = #{userId}
-          AND expires_at &lt;= #{now}
+        WHERE expires_at &lt;= #{now}
     </delete>
 
 </mapper>

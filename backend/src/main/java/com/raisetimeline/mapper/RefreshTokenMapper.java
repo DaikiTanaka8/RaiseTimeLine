@@ -28,5 +28,6 @@ public interface RefreshTokenMapper {
 
   int deleteByTokenHash(@Param("tokenHash") String tokenHash);
 
-  int deleteExpiredByUserId(@Param("userId") long userId, @Param("now") LocalDateTime now);
+  /** 期限切れのトークンをすべて削除する. */
+  int deleteExpired(@Param("now") LocalDateTime now);
 }

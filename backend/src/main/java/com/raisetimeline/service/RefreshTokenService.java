@@ -14,7 +14,10 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RefreshTokenService {
 
+  private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
   private static final int TOKEN_BYTES = 32;
 
   private final RefreshTokenMapper mapper;
@@ -50,15 +54,13 @@ public class RefreshTokenService {
   }
 
   /**
-   * 新しいリフレッシュトークンを発行する. ついでにそのユーザーの期限切れトークンを削除する.
+   * 新しいリフレッシュトークンを発行する.
    *
    * @return Cookie に入れる生のトークン
    */
   @Transactional
   public String issue(long userId) {
-    Instant now = clock.instant();
-    mapper.deleteExpiredByUserId(userId, toUtc(now));
-    return insertNew(userId, now);
+    return insertNew(userId, clock.instant());
   }
 
   /**
@@ -83,6 +85,20 @@ public class RefreshTokenService {
       return;
     }
     mapper.deleteByTokenHash(hash(rawToken));
+  }
+
+  /**
+   * 期限切れのトークンを削除する. 毎日 UTC 4 時に実行する（再ログインしないユーザーの行が残り続けないように）.
+   * EC2 が複数台でも、同じ行を消すだけなので重複して実行されて問題ない.
+   *
+   * @return 削除した件数
+   */
+  @Scheduled(cron = "0 0 4 * * *", zone = "UTC")
+  @Transactional
+  public int deleteExpired() {
+    int deleted = mapper.deleteExpired(toUtc(clock.instant()));
+    log.info("Deleted {} expired refresh tokens", deleted);
+    return deleted;
   }
 
   private String insertNew(long userId, Instant now) {

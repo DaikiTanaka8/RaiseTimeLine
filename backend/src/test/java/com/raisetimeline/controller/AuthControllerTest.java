@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.raisetimeline.IntegrationTestBase;
+import com.raisetimeline.service.RefreshTokenService;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,9 @@ class AuthControllerTest extends IntegrationTestBase {
 
   @Autowired
   private MockMvc mockMvc;
+
+  @Autowired
+  private RefreshTokenService refreshTokenService;
 
   // ---- F01 ユーザー登録 ----
 
@@ -258,16 +262,17 @@ class AuthControllerTest extends IntegrationTestBase {
   }
 
   @Test
-  void リフレッシュトークンがない_または不正なら401で両方のCookieを消す() throws Exception {
-    MvcResult result = mockMvc.perform(post("/api/auth/refresh")
+  void リフレッシュトークンがない_または不正なら401でCookieは変更しない() throws Exception {
+    mockMvc.perform(post("/api/auth/refresh")
             .contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
-        .andReturn();
-    assertThat(setCookie(result, ACCESS)).contains("Max-Age=0");
-    assertThat(setCookie(result, REFRESH)).contains("Max-Age=0", "Path=/api/auth");
+        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 
-    refresh("not-a-valid-token").andExpect(status().isUnauthorized());
+    // 複数タブで同時に再発行したとき、負けた側の応答が勝った側の新しい Cookie を消さないこと
+    refresh("not-a-valid-token")
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
   }
 
   @Test
@@ -280,13 +285,16 @@ class AuthControllerTest extends IntegrationTestBase {
   }
 
   @Test
-  void ログイン時にそのユーザーの期限切れのリフレッシュトークンを削除する() throws Exception {
+  void 定期処理で期限切れのリフレッシュトークンだけを削除する() throws Exception {
     signup("taro@example.com", "password1", "taro", "太郎").andExpect(status().isCreated());
     jdbcTemplate.update("UPDATE refresh_tokens SET expires_at = expires_at - INTERVAL '8 days'");
+    String valid = cookieValue(signup("jiro@example.com", "password1", "jiro", "次郎")
+        .andExpect(status().isCreated()).andReturn(), REFRESH);
 
-    login("taro@example.com", "password1").andExpect(status().isOk());
+    assertThat(refreshTokenService.deleteExpired()).isEqualTo(1);
 
     assertThat(countRefreshTokens()).isEqualTo(1);
+    refresh(valid).andExpect(status().isNoContent());
   }
 
   // ---- F02 ログアウト ----
