@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.raisetimeline.mapper.PostMapper">
+
+    <!-- 投稿者の email は本人以外に返さないため取得しない -->
+    <sql id="postWithAuthorColumns">
+        p.id, p.body, p.created_at, p.updated_at,
+        u.handle AS author_handle,
+        u.display_name AS author_display_name,
+        u.avatar_key AS author_avatar_key
+    </sql>
+
+    <!-- 「フォロー中」: 自分とフォロー中ユーザーの投稿（R11） -->
+    <sql id="followingCondition">
+        AND (p.user_id = #{viewerId}
+             OR p.user_id IN (SELECT f.followee_id FROM follows f WHERE f.follower_id = #{viewerId}))
+    </sql>
+
+    <!-- created_at / updated_at は DB の既定値（UTC）に任せる -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO posts (user_id, body)
+        VALUES (#{userId}, #{body})
+    </insert>
+
+    <select id="findByIdWithAuthor" resultType="PostWithAuthor">
+        SELECT <include refid="postWithAuthorColumns"/>
+        FROM posts p
+        JOIN users u ON u.id = p.user_id
+        WHERE p.id = #{id}
+    </select>
+
+    <!-- カーソル方式: (created_at, id) が前回の末尾より小さいものを新しい順に取得する（R10・R14） -->
+    <select id="findTimeline" resultType="PostWithAuthor">
+        SELECT <include refid="postWithAuthorColumns"/>
+        FROM posts p
+        JOIN users u ON u.id = p.user_id
+        WHERE TRUE
+        <if test="following">
+            <include refid="followingCondition"/>
+        </if>
+        <if test="cursorCreatedAt != null">
+            AND (p.created_at, p.id) &lt; (#{cursorCreatedAt}, #{cursorId})
+        </if>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 新着件数. 自分の投稿は数えない. LIMIT で max 件までしか数えない（件数が多くても重くならないように） -->
+    <select id="countNewer" resultType="int">
+        SELECT count(*)
+        FROM (
+            SELECT 1
+            FROM posts p
+            WHERE p.user_id &lt;&gt; #{viewerId}
+            <if test="following">
+                <include refid="followingCondition"/>
+            </if>
+            <if test="sinceCreatedAt != null">
+                AND (p.created_at, p.id) &gt; (#{sinceCreatedAt}, #{sinceId})
+            </if>
+            LIMIT #{max}
+        ) t
+    </select>
+
+</mapper>

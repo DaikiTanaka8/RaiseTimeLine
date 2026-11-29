@@ -1,53 +1,57 @@
-import { useState } from 'react'
-import { useAuth } from '../auth/useAuth.js'
+import { useRef, useState } from 'react'
+import Composer from '../components/Composer.jsx'
+import Timeline from '../components/Timeline.jsx'
 
-/**
- * S03 ホーム（仮）. ログインできたことを確認するための画面.
- * 投稿フォーム・タイムライン（F05・F07）は今後実装する。
- */
+const TABS = [
+  { key: 'all', label: 'すべて' },
+  { key: 'following', label: 'フォロー中' },
+]
+
+/** S03 ホーム（F05 投稿作成・F07 タイムライン）. */
 export default function HomePage() {
-  const { user, logout } = useAuth()
-  const [loggingOut, setLoggingOut] = useState(false)
-  const [error, setError] = useState('')
+  const [tab, setTab] = useState('all')
+  // 増やすと Timeline を作り直して先頭から読み込む
+  const [reloadKey, setReloadKey] = useState(0)
+  const timelineRef = useRef(null)
 
-  const handleLogout = async () => {
-    setError('')
-    setLoggingOut(true)
-    try {
-      // 成功して user が null になると RequireAuth が S01 へリダイレクトする
-      await logout()
-    } catch {
-      setError('ログアウトに失敗しました。通信状態を確認して、もう一度お試しください')
-      setLoggingOut(false)
-    }
+  const reload = () => setReloadKey((k) => k + 1)
+
+  // 同じタブを押し直しても先頭から再取得する
+  const selectTab = (key) => {
+    setTab(key)
+    reload()
   }
 
+  // 新着バナー: 最上部へ移動して最新を読み込む
+  const showNewPosts = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    reload()
+  }
+
+  // 自分の投稿は「すべて」「フォロー中」のどちらにも含まれるので先頭に追加する
+  const handlePosted = (post) => timelineRef.current?.prepend(post)
+
   return (
-    <main className="auth-wrap">
-      <section className="auth-card success-card">
-        <div className="brand">RaiseTimeLine</div>
-        <div className="success-icon" aria-hidden="true">
-          ✓
-        </div>
-        <h1>ログイン成功</h1>
-        <p className="welcome">
-          <b>{user.displayName}</b> さん（@{user.handle}）としてログインしています。
-        </p>
-        <p className="muted">タイムラインは今後実装します。</p>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button
-          className="btn btn-outline btn-block"
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-        >
-          {loggingOut ? 'ログアウト中…' : 'ログアウト'}
-        </button>
-      </section>
-    </main>
+    <>
+      <header className="page-head">
+        <h1>ホーム</h1>
+      </header>
+      <Composer onPosted={handlePosted} />
+      <nav className="tabs" role="tablist" aria-label="タイムラインの種類">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            className={`tab${t.key === tab ? ' active' : ''}`}
+            aria-selected={t.key === tab}
+            onClick={() => selectTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <Timeline key={`${tab}:${reloadKey}`} ref={timelineRef} tab={tab} onReload={showNewPosts} />
+    </>
   )
 }
