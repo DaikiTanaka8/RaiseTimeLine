@@ -10,7 +10,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 - インプレッション数（表示回数・閲覧数）は**画面に表示せず、DB・ログにも保持しない**
 - リポスト（リツイート・引用）機能は**作らない**
 
-現在は**実装フェーズ**。`backend/` は認証（F01・F02）まで実装済み。`frontend/`・`infra/` は未着手。
+現在は**実装フェーズ**。`backend/` と `frontend/` は認証（F01・F02）まで実装済み（フロントのホームは「ログイン成功」を表示する仮画面）。`infra/` は未着手。
 
 ## ドキュメント（仕様の正）
 
@@ -39,8 +39,8 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 
 TaskManagement と同一バージョン（詳細は `docs/技術スタック.md`）。ただし DB アクセスは MyBatis。
 
-- **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, **MyBatis**（Spring Data JPA・jOOQ は使わない）, Flyway, Spring Security + jjwt（JWT を HttpOnly Cookie で保持）
-- **フロントエンド:** React 19 + Vite（Next.js は対象外）, axios
+- **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, **MyBatis**（Spring Data JPA・jOOQ は使わない）, Flyway, Spring Security + jjwt（アクセストークン JWT 15 分＋リフレッシュトークン 7 日を HttpOnly Cookie で保持）
+- **フロントエンド:** React 19 + Vite（Next.js は対象外）, axios, react-router 7
 - **データベース:** PostgreSQL
 - **インフラ:** AWS（ALB + EC2 + RDS + S3）、Terraform。SSH は開けず SSM で接続
 
@@ -61,10 +61,14 @@ RaiseTimeLine/
 │   ├── src/main/resources/
 │   │   ├── application.properties
 │   │   ├── mapper/       # MyBatis の SQL（*.xml）
-│   │   ├── static/       # 動作確認用の仮画面（React 実装時に削除）
 │   │   └── db/migration/ # Flyway マイグレーションファイル
 │   └── pom.xml
 ├── frontend/         # React アプリケーション
+│   └── src/
+│       ├── api/          # axios（401 時の自動リフレッシュ）と API 呼び出し
+│       ├── auth/         # ログイン状態（AuthContext）
+│       ├── components/   # 共通部品・ルートガード
+│       └── pages/        # 画面（S01〜S09）
 ├── infra/            # Terraform
 ├── prototype/        # HTML/CSS/JS だけの画面モック（index.html を直接開く。本実装には流用しない）
 ├── docs/             # 設計ドキュメント
@@ -81,15 +85,25 @@ cp .env.example .env
 docker compose up -d         # ローカル DB（PostgreSQL 17、ポート 5433）を起動
 
 cd backend
-mvn spring-boot:run          # 開発サーバー起動（ポート 8080）。http://localhost:8080/ で仮画面を確認できる
+mvn spring-boot:run          # 開発サーバー起動（ポート 8080）
 mvn test                     # 全テスト実行（Testcontainers を使うので Docker が必要）
 mvn test -Dtest=ClassName    # 特定のテストクラスのみ実行
 mvn clean package            # JAR ビルド
 ```
 
+## フロントエンドのコマンド
+
+```bash
+cd frontend
+npm install
+npm run dev                  # 開発サーバー起動（ポート 5173）。/api は 8080 へプロキシ
+npm run lint                 # ESLint
+npm run build                # 本番ビルド（dist/）
+```
+
 ## データベース
 
-テーブルは `users` / `posts` / `post_images` / `comments` / `likes` / `follows` の 6 つ（詳細は `docs/DB設計.md`）。
+テーブルは `users` / `posts` / `post_images` / `comments` / `likes` / `follows` / `refresh_tokens` の 7 つ（詳細は `docs/DB設計.md`）。
 
 - 主キーは `BIGINT`（自動採番）。`likes` は `(user_id, post_id)`、`follows` は `(follower_id, followee_id)` が複合主キー
 - 日時は UTC で保存
@@ -215,6 +229,7 @@ cd frontend && npm run dev
 |---------|------|------|
 | POST | /auth/signup | 新規登録 |
 | POST | /auth/login | ログイン |
+| POST | /auth/refresh | アクセストークンの再発行 |
 | POST | /auth/logout | ログアウト |
 | GET | /auth/me | ログイン中の自分の情報 |
 | GET | /users/{handle} | プロフィール取得 |

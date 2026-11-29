@@ -10,6 +10,7 @@
 | comments | 投稿へのコメント |
 | likes | 投稿へのいいね（誰がどの投稿にいいねしたか） |
 | follows | フォロー関係（誰が誰をフォローしているか） |
+| refresh_tokens | ログイン状態を延長するリフレッシュトークン（ハッシュのみ保存） |
 
 > **インプレッション（閲覧数）を保持するテーブル・列は意図的に作らない。**
 > リポストも作らないため、`posts` に「元投稿 ID」の列もない。
@@ -25,6 +26,7 @@ erDiagram
     USERS ||--o{ LIKES : "いいねする"
     USERS ||--o{ FOLLOWS : "フォローする(follower)"
     USERS ||--o{ FOLLOWS : "フォローされる(followee)"
+    USERS ||--o{ REFRESH_TOKENS : "ログインを保持する"
     POSTS ||--o{ POST_IMAGES : "画像を持つ"
     POSTS ||--o{ COMMENTS : "コメントを受ける"
     POSTS ||--o{ LIKES : "いいねを受ける"
@@ -76,6 +78,14 @@ erDiagram
         bigint follower_id PK, FK "フォローする側"
         bigint followee_id PK, FK "フォローされる側"
         timestamp created_at "フォロー日時"
+    }
+
+    REFRESH_TOKENS {
+        bigint id PK "主キー（自動採番）"
+        bigint user_id FK "トークンの持ち主"
+        string token_hash UK "トークンの SHA-256（16 進）"
+        timestamp expires_at "有効期限"
+        timestamp created_at "発行日時"
     }
 ```
 
@@ -150,6 +160,18 @@ erDiagram
 
 主キーは `(follower_id, followee_id)`。`CHECK (follower_id <> followee_id)` で自己フォローを禁止する。
 
+### refresh_tokens テーブル
+
+| カラム名 | 型 | 必須 | 説明 |
+|---------|-----|------|------|
+| id | BIGINT | ○ | 主キー |
+| user_id | BIGINT | ○ | FK → users.id |
+| token_hash | CHAR(64) | ○ | リフレッシュトークンの SHA-256（16 進）。生の値は保存しない。UNIQUE |
+| expires_at | TIMESTAMP | ○ | 有効期限（発行から 7 日） |
+| created_at | TIMESTAMP | ○ | 発行日時 |
+
+使うたびに行を削除して新しい行を作る（ローテーション）。ログアウトで行を削除する。期限切れの行は、そのユーザーのログイン・登録時に削除する。
+
 ---
 
 ## 4. 制約・インデックス
@@ -166,6 +188,8 @@ erDiagram
 | likes | INDEX | `(post_id)` | いいね数の集計 |
 | follows | PK | `(follower_id, followee_id)` | 二重フォロー防止、「フォロー中」一覧 |
 | follows | INDEX | `(followee_id)` | フォロワー一覧・フォロワー数 |
+| refresh_tokens | UNIQUE | `token_hash` | トークンからの検索・重複防止 |
+| refresh_tokens | INDEX | `(user_id)` | ユーザーごとの期限切れトークンの削除 |
 
 ### 外部キーの削除時の動作
 
@@ -185,4 +209,5 @@ S3 上の画像ファイルは DB のカスケードでは消えないため、�
 | ユーザー検索 | `ILIKE '%q%'`。インデックスは `lower(handle)` のみ | 受講生規模では全件走査でも十分。件数が増えたら `pg_trgm` の GIN インデックスを追加 |
 | 閲覧数 | 列・テーブルを作らない | 差別化ポイント（インプレッション非表示）。後から安易に追加しない |
 | マイグレーション | Flyway（`db/migration/V1__create_users_table.sql` …）。テーブルは機能を実装するときに V2, V3… で追加する | TaskManagement と同様。適用済みのファイルは書き換えない |
+| リフレッシュトークン | DB に SHA-256 ハッシュのみ保存し、使うたびに削除して作り直す | DB が漏れても生のトークンは分からない。ログアウトで確実に失効させられる。使用済みトークンの再利用検知（全トークン失効）は今回は行わない |
 | DB アクセス | MyBatis（SQL は XML マッパーに書く） | 集計・カーソルページングなどの SQL を明示的に書くため。JPA は使わない |
