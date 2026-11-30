@@ -90,8 +90,8 @@
 | GET | /posts/new-count | ○ | 新着件数。`tab`・`since`（`newestCursor` の値。未指定なら全件が対象）。`since` より新しい**自分以外**の投稿の件数を `{ count }` で返す（最大 100） | F07 |
 | POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }`。201 と `Post` | F05 |
 | GET | /posts/{id} | ○ | 投稿詳細（`Post`）。存在しない（ID が数値でない場合も含む）と 404 | F08 |
-| PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。画像の差し替えは不可 | F06 |
-| DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除） | F06 |
+| PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。200 と `Post`。画像の差し替えは不可。本文が変わらなければ `edited` は変わらない | F06 |
+| DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除）。204 | F06 |
 
 ### コメント
 
