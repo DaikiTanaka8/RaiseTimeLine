@@ -28,6 +28,11 @@ public class BadRequestException extends RuntimeException {
     return new BadRequestException("INVALID_PARAMETER", "パラメータが正しくありません", List.of());
   }
 
+  /** 自分自身をフォロー・フォロー解除しようとした（F13）. */
+  public static BadRequestException selfFollow() {
+    return new BadRequestException("SELF_FOLLOW", "自分自身はフォローできません", List.of());
+  }
+
   public String getCode() {
     return code;
   }

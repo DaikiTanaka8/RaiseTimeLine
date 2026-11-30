@@ -49,9 +49,14 @@ export default function AuthProvider({ children }) {
     setUser(null)
   }, [])
 
+  /** 自分の情報の一部を書き換える（プロフィール編集の後にナビの表示名などを更新する. F04）. */
+  const updateUser = useCallback((patch) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev))
+  }, [])
+
   const value = useMemo(
-    () => ({ user, loading, login, signup, logout }),
-    [user, loading, login, signup, logout],
+    () => ({ user, loading, login, signup, logout, updateUser }),
+    [user, loading, login, signup, logout, updateUser],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

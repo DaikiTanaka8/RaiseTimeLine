@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { deleteComment, updateComment } from '../api/commentApi.js'
 import { statusOf } from '../api/errors.js'
 import { useAuth } from '../auth/useAuth.js'
 import { useToast } from '../toast/useToast.js'
 import { formatAbsolute, formatRelative } from '../utils/date.js'
+import { isSameHandle, profilePath } from '../utils/user.js'
 import Avatar from './Avatar.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import InlineEditor from './InlineEditor.jsx'
@@ -24,8 +26,8 @@ export default function CommentCard({ comment, onUpdated, onRemoved }) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const { author } = comment
-  // handle は大文字小文字を区別しない（R12）
-  const mine = user.handle.toLowerCase() === author.handle.toLowerCase()
+  const mine = isSameHandle(user.handle, author.handle)
+  const authorHref = profilePath(author.handle)
 
   /** 404・403 はここで処理する. それ以外は InlineEditor にエラーを表示させるため投げ直す. */
   const save = async (body) => {
@@ -70,12 +72,14 @@ export default function CommentCard({ comment, onUpdated, onRemoved }) {
 
   return (
     <article className="comment-card">
-      <div className="post-avatar">
+      <Link className="post-avatar" to={authorHref} tabIndex={-1} aria-hidden="true">
         <Avatar user={author} size="sm" />
-      </div>
+      </Link>
       <div className="post-main">
         <header className="post-head">
-          <span className="name">{author.displayName}</span>
+          <Link className="name" to={authorHref}>
+            {author.displayName}
+          </Link>
           <span className="handle">@{author.handle}</span>
           <span className="sep" aria-hidden="true">
             ・

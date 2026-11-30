@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.raisetimeline.mapper.FollowMapper">
+
+    <!-- 主キー (follower_id, followee_id) が重複したら何もしない. 同時リクエストでも 1 行のまま（R06） -->
+    <insert id="insert">
+        INSERT INTO follows (follower_id, followee_id)
+        VALUES (#{followerId}, #{followeeId})
+        ON CONFLICT (follower_id, followee_id) DO NOTHING
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM follows
+        WHERE follower_id = #{followerId} AND followee_id = #{followeeId}
+    </delete>
+
+    <select id="countFollowers" resultType="long">
+        SELECT count(*) FROM follows WHERE followee_id = #{userId}
+    </select>
+
+</mapper>

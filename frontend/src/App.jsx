@@ -2,13 +2,16 @@ import { Route, Routes } from 'react-router'
 import AppLayout from './components/AppLayout.jsx'
 import GuestOnly from './components/GuestOnly.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
+import FollowListRoute from './pages/FollowListPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 import PostDetailRoute from './pages/PostDetailPage.jsx'
+import ProfileEditPage from './pages/ProfileEditPage.jsx'
+import ProfileRoute from './pages/ProfilePage.jsx'
 import SignupPage from './pages/SignupPage.jsx'
 
-/** ルーティング（docs/画面設計.md の S01〜S04・S09。ほかの画面は今後追加する）. ログイン後の画面は AppLayout の中に表示する. */
+/** ルーティング（docs/画面設計.md の S01〜S07・S09。S08 は今後追加する）. ログイン後の画面は AppLayout の中に表示する. */
 export default function App() {
   return (
     <Routes>
@@ -22,6 +25,10 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/posts/:id" element={<PostDetailRoute />} />
+          <Route path="/users/:handle" element={<ProfileRoute />} />
+          <Route path="/users/:handle/following" element={<FollowListRoute tab="following" />} />
+          <Route path="/users/:handle/followers" element={<FollowListRoute tab="followers" />} />
+          <Route path="/settings/profile" element={<ProfileEditPage />} />
         </Route>
       </Route>
       {/* S09. ログインしていなくても表示する */}

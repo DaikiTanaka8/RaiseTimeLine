@@ -50,6 +50,12 @@ public abstract class IntegrationTestBase {
         """, Long.class, userId, body, at, at);
   }
 
+  protected void insertFollow(long followerId, long followeeId, LocalDateTime createdAt) {
+    jdbcTemplate.update("""
+        INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)
+        """, followerId, followeeId, Timestamp.valueOf(createdAt));
+  }
+
   /** そのユーザーとしてログインしたときのアクセストークン Cookie. */
   protected Cookie accessCookie(long userId) {
     return new Cookie("access_token", jwtService.issue(userId));

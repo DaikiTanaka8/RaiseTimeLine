@@ -33,4 +33,75 @@
         VALUES (#{email}, #{passwordHash}, #{handle}, #{displayName})
     </insert>
 
+    <!--
+      プロフィール表示用（email・password_hash は本人以外に返さないため取得しない）.
+      フォロー数・フォロワー数・フォロー済みかは相関サブクエリで同じ SQL の中で取得する（N+1 対策）.
+      どれもインデックス（follows の主キー (follower_id, followee_id) と followee_id）で引ける. #{viewerId} は呼び出し側で渡す
+    -->
+    <sql id="profileColumns">
+        u.id, u.handle, u.display_name, u.bio, u.avatar_key, u.created_at,
+        (SELECT count(*) FROM follows f1 WHERE f1.follower_id = u.id) AS following_count,
+        (SELECT count(*) FROM follows f2 WHERE f2.followee_id = u.id) AS follower_count,
+        EXISTS (SELECT 1 FROM follows f3
+                WHERE f3.follower_id = #{viewerId} AND f3.followee_id = u.id) AS followed_by_me
+    </sql>
+
+    <!-- handle は大文字小文字を区別しない（uq_users_handle_lower を使う） -->
+    <select id="findProfileByHandle" resultType="UserProfile">
+        SELECT <include refid="profileColumns"/>
+        FROM users u
+        WHERE lower(u.handle) = lower(#{handle})
+    </select>
+
+    <select id="findProfileById" resultType="UserProfile">
+        SELECT <include refid="profileColumns"/>
+        FROM users u
+        WHERE u.id = #{id}
+    </select>
+
+    <select id="findIdByHandle" resultType="long">
+        SELECT id FROM users WHERE lower(handle) = lower(#{handle})
+    </select>
+
+    <!--
+      フォロー中一覧: userId がフォローしているユーザーを、フォロー日時の新しい順に取得する（R14）.
+      カーソルは (follows.created_at, ユーザー id). 主キー (follower_id, followee_id) で絞り込める
+    -->
+    <select id="findFollowing" resultType="UserProfile">
+        SELECT <include refid="profileColumns"/>, f.created_at AS followed_at
+        FROM follows f
+        JOIN users u ON u.id = f.followee_id
+        WHERE f.follower_id = #{userId}
+        <if test="cursorCreatedAt != null">
+            AND (f.created_at, u.id) &lt; (#{cursorCreatedAt}, #{cursorUserId})
+        </if>
+        ORDER BY f.created_at DESC, u.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- フォロワー一覧: userId をフォローしているユーザー. idx_follows_followee_id で絞り込める -->
+    <select id="findFollowers" resultType="UserProfile">
+        SELECT <include refid="profileColumns"/>, f.created_at AS followed_at
+        FROM follows f
+        JOIN users u ON u.id = f.follower_id
+        WHERE f.followee_id = #{userId}
+        <if test="cursorCreatedAt != null">
+            AND (f.created_at, u.id) &lt; (#{cursorCreatedAt}, #{cursorUserId})
+        </if>
+        ORDER BY f.created_at DESC, u.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 表示名・自己紹介の更新. removeAvatar のときはアイコンを既定に戻す -->
+    <update id="updateProfile">
+        UPDATE users
+        SET display_name = #{displayName},
+            bio = #{bio},
+            <if test="removeAvatar">
+                avatar_key = NULL,
+            </if>
+            updated_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+        WHERE id = #{id}
+    </update>
+
 </mapper>

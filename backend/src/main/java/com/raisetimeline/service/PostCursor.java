@@ -9,12 +9,13 @@ import java.util.Base64;
 
 /**
  * 一覧上の位置（カーソル）. 投稿またはコメントの (created_at, id) の組.
- * タイムライン（新しい順）とコメント一覧（古い順）の両方で使う.
+ * タイムライン・プロフィールの投稿一覧（新しい順）とコメント一覧（古い順）で使う.
+ * フォロー・フォロワー一覧では (フォロー日時, ユーザー id) の組として使う.
  *
  * <p>API では中身を意識させないよう Base64URL にした文字列（不透明な値）でやり取りする.
  *
  * @param createdAt 作成日時（UTC）
- * @param id 投稿 ID またはコメント ID（同時刻の並びを決める）
+ * @param id 投稿 ID・コメント ID・ユーザー ID（同時刻の並びを決める）
  */
 public record PostCursor(LocalDateTime createdAt, long id) {
 

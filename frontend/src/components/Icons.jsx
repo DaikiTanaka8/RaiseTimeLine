@@ -99,3 +99,23 @@ export function BackIcon() {
     </Svg>
   )
 }
+
+/** プロフィール（人）. */
+export function UserIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="8" r="4" {...line} />
+      <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" {...line} strokeLinecap="round" />
+    </Svg>
+  )
+}
+
+/** 登録日（カレンダー）. */
+export function CalendarIcon() {
+  return (
+    <Svg>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" {...line} strokeWidth={1.7} />
+      <path d="M3.5 9.5h17M8 3v4m8-4v4" {...line} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  )
+}

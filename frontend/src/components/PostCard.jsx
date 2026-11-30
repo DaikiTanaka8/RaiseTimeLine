@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router'
 import { formatAbsolute, formatRelative } from '../utils/date.js'
+import { profilePath } from '../utils/user.js'
 import Avatar from './Avatar.jsx'
 import { CommentIcon } from './Icons.jsx'
 import LikeButton from './LikeButton.jsx'
@@ -11,7 +12,8 @@ import LikeButton from './LikeButton.jsx'
  * - mode="list": タイムラインなど. カードを押すと投稿詳細（S04）へ移る
  * - mode="detail": 投稿詳細. 本文を大きく、日時を秒まで表示する（F08）
  *
- * 編集削除（F06）・画像（F12）・プロフィールへのリンク（F03）は各機能の実装時に追加する.
+ * アイコン・表示名を押すと投稿者のプロフィール（S05）へ移る.
+ * 編集削除（F06）・画像（F12）は各機能の実装時に追加する.
  *
  * @param onChange いいねの結果（{ likeCount, likedByMe }）を投稿に反映する
  * @param onGone 投稿が削除されていたときに呼ぶ
@@ -21,6 +23,7 @@ export default function PostCard({ post, mode = 'list', onChange, onGone }) {
   const { author } = post
   const detail = mode === 'detail'
   const href = `/posts/${post.id}`
+  const authorHref = profilePath(author.handle)
 
   // カードのどこを押しても詳細へ. ただしリンク・ボタンを押したときと、文字を選択しているときは除く
   const handleClick = (e) => {
@@ -34,12 +37,14 @@ export default function PostCard({ post, mode = 'list', onChange, onGone }) {
       className={`post-card ${detail ? 'detail' : 'clickable'}`}
       onClick={detail ? undefined : handleClick}
     >
-      <div className="post-avatar">
+      <Link className="post-avatar" to={authorHref} tabIndex={-1} aria-hidden="true">
         <Avatar user={author} />
-      </div>
+      </Link>
       <div className="post-main">
         <header className="post-head">
-          <span className="name">{author.displayName}</span>
+          <Link className="name" to={authorHref}>
+            {author.displayName}
+          </Link>
           <span className="handle">@{author.handle}</span>
           {!detail && (
             <>
