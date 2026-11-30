@@ -79,7 +79,7 @@
 | GET | /auth/me | ○ | ログイン中の自分の情報 | F02 |
 | GET | /users/{handle} | ○ | プロフィール取得（`User`）。handle が存在しなければ 404 | F03 |
 | GET | /users/{handle}/posts | ○ | そのユーザーの投稿一覧（新しい順、カーソル）。応答は `{ items: Post[], nextCursor }`。handle が存在しなければ 404 | F03 |
-| PUT | /users/me | ○ | プロフィール更新。`{ displayName, bio, avatarKey, removeAvatar }`（JSON 限定）。200 と `User`。`avatarKey` は画像アップロード（F12）の実装までは指定すると 400「画像が不正です」 | F04 |
+| PUT | /users/me | ○ | プロフィール更新。`{ displayName, bio, avatarKey, removeAvatar }`（JSON 限定）。200 と `User`。`avatarKey` は自分が `purpose=avatar` でアップロードしたキー（それ以外は 400「画像が不正です」）。`removeAvatar: true` で既定アイコンに戻す（`avatarKey` との同時指定は 400）。古いアイコンは S3 からも削除する | F04 |
 | GET | /users/search | ○ | ユーザー検索。`q`（任意）・`cursor`。`q` 未指定は新規ユーザー一覧 | F15 |
 
 ### 投稿
@@ -88,9 +88,9 @@
 |---------|------|------|------|------|
 | GET | /posts | ○ | タイムライン。`tab=all`（既定）または `tab=following`、`cursor`。応答は `{ items: Post[], nextCursor, newestCursor }`。`newestCursor` は cursor 未指定のときの先頭投稿の位置（新着確認の基準） | F07 |
 | GET | /posts/new-count | ○ | 新着件数。`tab`・`since`（`newestCursor` の値。未指定なら全件が対象）。`since` より新しい**自分以外**の投稿の件数を `{ count }` で返す（最大 100） | F07 |
-| POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }`。201 と `Post` | F05 |
+| POST | /posts | ○ | 投稿作成。`{ body, imageKeys[] }`。201 と `Post`。`imageKeys` は自分が `purpose=post` でアップロードした未使用のキー（0〜4 件、配列の順が表示順） | F05 |
 | GET | /posts/{id} | ○ | 投稿詳細（`Post`）。存在しない（ID が数値でない場合も含む）と 404 | F08 |
-| PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。200 と `Post`。画像の差し替えは不可。本文が変わらなければ `edited` は変わらない | F06 |
+| PUT | /posts/{id} | ○ | 投稿編集（本人のみ）。`{ body }`。200 と `Post`。画像の差し替えは不可。画像付きの投稿は本文を空にできる。本文が変わらなければ `edited` は変わらない | F06 |
 | DELETE | /posts/{id} | ○ | 投稿削除（本人のみ。画像・コメント・いいねも削除）。204 | F06 |
 
 ### コメント
@@ -122,13 +122,13 @@
 
 | メソッド | パス | 認証 | 説明 | 機能 |
 |---------|------|------|------|------|
-| POST | /images | ○ | 画像を 1 枚アップロードし、`{ imageKey, url }` を返す。投稿作成・プロフィール更新時にキーを指定して紐づける | F12 |
+| POST | /images | ○ | 画像を 1 枚アップロードし、200 と `{ imageKey, url }` を返す。`multipart/form-data` で `file`（jpeg / png / gif / webp、5MB 以下。中身で判定）と `purpose`（`post` / `avatar`）を送る。ヘッダー `X-Requested-With: XMLHttpRequest` が必須（ない場合は 403）。5MB 超は 413、対応外の形式は 415、ファイルなし・purpose 不正は 400 | F12 |
 
 ---
 
 ## 3. 補足
 
 - パスの `{handle}` は大文字小文字を区別しない。
-- **画像のアップロードは 2 段階**: ① `POST /images` で S3 に保存してキーを受け取る → ② `POST /posts` の `imageKeys` に指定。紐づけられなかった画像（途中でやめた投稿）は孤児として残るため、S3 のライフサイクルルールでの定期削除を検討する（[インフラ構成](インフラ構成.md) 参照）。
-- 画像 URL は有効期限付きの署名付き URL。表示のたびに API が生成する。
+- **画像のアップロードは 2 段階**: ① `POST /images` で S3 に保存してキーを受け取る → ② `POST /posts` の `imageKeys` に指定。紐づけられなかった画像（途中でやめた投稿）は、アップロードから 24 時間後以降の定期処理で S3 と DB から削除する（F12）。
+- 画像 URL は有効期限 1 時間の署名付き URL。表示のたびに API が生成する。期限切れの場合は投稿・ユーザーを取得し直すと新しい URL が返る。
 - 他人のリソースへの更新・削除は 403、存在しない（または削除済み）リソースは 404。

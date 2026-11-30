@@ -10,7 +10,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 - インプレッション数（表示回数・閲覧数）は**画面に表示せず、DB・ログにも保持しない**
 - リポスト（リツイート・引用）機能は**作らない**
 
-現在は**実装フェーズ**。`backend/` と `frontend/` は認証（F01・F02）、投稿作成（F05。本文のみで画像は未対応）、投稿編集・削除（F06。画像の削除は未対応）、タイムライン（F07。新着バナー付き）、投稿詳細（F08）、コメント（F09・F10）、いいね（F11）、プロフィール表示・編集（F03・F04。アイコン画像は未対応）、フォロー（F13・F14）まで実装済み。`infra/` は未着手。
+現在は**実装フェーズ**。`backend/` と `frontend/` は認証（F01・F02）、投稿作成（F05）、投稿編集・削除（F06）、タイムライン（F07。新着バナー付き）、投稿詳細（F08）、コメント（F09・F10）、いいね（F11）、プロフィール表示・編集（F03・F04）、画像アップロード（F12）、フォロー（F13・F14）まで実装済み（ユーザー検索 F15 は未実装）。`infra/` は未着手。
 
 ## ドキュメント（仕様の正）
 
@@ -72,8 +72,8 @@ RaiseTimeLine/
 ├── infra/            # Terraform
 ├── prototype/        # HTML/CSS/JS だけの画面モック（index.html を直接開く。本実装には流用しない）
 ├── docs/             # 設計ドキュメント
-├── docker-compose.yml # ローカル開発用 PostgreSQL（ホスト側ポート 5433）
-├── .env.example      # .env のひな形（DB 接続情報・JWT_SECRET。.env はコミットしない）
+├── docker-compose.yml # ローカル開発用 PostgreSQL（ホスト側ポート 5433）と S3Mock（S3 互換、ポート 9090）
+├── .env.example      # .env のひな形（DB 接続情報・JWT_SECRET・S3 の接続先。.env はコミットしない）
 └── .claude/          # スラッシュコマンド・フック設定
 ```
 
@@ -82,11 +82,11 @@ RaiseTimeLine/
 ```bash
 # 初回のみ: .env を作り、JWT_SECRET に openssl rand -base64 48 の結果を設定する
 cp .env.example .env
-docker compose up -d         # ローカル DB（PostgreSQL 17、ポート 5433）を起動
+docker compose up -d         # ローカル DB（PostgreSQL 17、ポート 5433）と S3Mock（ポート 9090）を起動
 
 cd backend
 mvn spring-boot:run          # 開発サーバー起動（ポート 8080）
-mvn test                     # 全テスト実行（Testcontainers を使うので Docker が必要）
+mvn test                     # 全テスト実行（Testcontainers で PostgreSQL と S3Mock を起動するので Docker が必要）
 mvn test -Dtest=ClassName    # 特定のテストクラスのみ実行
 mvn clean package            # JAR ビルド
 ```
@@ -103,7 +103,7 @@ npm run build                # 本番ビルド（dist/）
 
 ## データベース
 
-テーブルは `users` / `posts` / `post_images` / `comments` / `likes` / `follows` / `refresh_tokens` の 7 つ（詳細は `docs/DB設計.md`）。
+テーブルは `users` / `posts` / `post_images` / `uploads` / `comments` / `likes` / `follows` / `refresh_tokens` の 8 つ（詳細は `docs/DB設計.md`）。
 
 - 主キーは `BIGINT`（自動採番）。`likes` は `(user_id, post_id)`、`follows` は `(follower_id, followee_id)` が複合主キー
 - 日時は UTC で保存
@@ -116,7 +116,8 @@ npm run build                # 本番ビルド（dist/）
 
 - 編集・削除は API 側で必ず本人確認する（UI で隠すだけにしない）。`user_id` はリクエストではなくログイン情報から決める
 - メールアドレスは本人以外に返さない。ユーザー検索の対象にも含めない
-- 画像は拡張子ではなく中身（MIME）で検証し、ファイル名は UUID に置き換える。S3 バケットは非公開で、表示は署名付き URL
+- 画像は拡張子ではなく中身（MIME）で検証し、ファイル名は UUID に置き換える。S3 バケットは非公開で、表示は署名付き URL。アップロードは `uploads` に記録し、本人・用途が一致するキーだけ投稿やアイコンに紐づける
+- S3 の削除は DB のコミット後に行い、失敗してもログに残すだけにする（R15）
 - パスワードは BCrypt。DB パスワード・JWT 秘密鍵・AWS 認証情報・`terraform.tfstate`・`*.tfvars` は Git にコミットしない
 - いいね・フォローは冪等（二重実行してもエラーにせず、件数は二重に増えない）
 - 一覧はカーソル方式のページング（1 回 20 件）。N+1 を避けて件数・いいね済み状態をまとめて取得する
