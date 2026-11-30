@@ -4,19 +4,19 @@ import { countChars } from '../utils/text.js'
 
 /**
  * その場で本文を編集する欄（prototype の openInlineEditor）.
- * 空・上限超のときは保存ボタンを無効にする. Ctrl / ⌘ + Enter で保存、Esc でキャンセル.
+ * 空（allowEmpty のときを除く）・上限超のときは保存ボタンを無効にする. Ctrl / ⌘ + Enter で保存、Esc でキャンセル.
  *
  * onSave(body) が失敗（reject）したら、エラーをこの欄に表示して編集を続けられるようにする.
  * 成功したときに欄を閉じるのは呼び出し側.
  */
-export default function InlineEditor({ initial, max, onSave, onCancel }) {
+export default function InlineEditor({ initial, max, allowEmpty = false, onSave, onCancel }) {
   const [value, setValue] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const textareaRef = useRef(null)
 
   const length = countChars(value)
-  const canSave = !saving && length > 0 && length <= max
+  const canSave = !saving && (allowEmpty || length > 0) && length <= max
 
   // 入力に合わせて高さを広げる
   useLayoutEffect(() => {

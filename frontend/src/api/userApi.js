@@ -30,9 +30,14 @@ export const fetchFollowers = (handle, cursor, signal) =>
     .get(`${path(handle)}/followers`, { params: cursor ? { cursor } : {}, signal })
     .then((r) => r.data)
 
-/** 自分のプロフィールを更新する（F04）. アイコン画像（avatarKey）は F12 で対応する. */
-export const updateMe = ({ displayName, bio }) =>
-  api.put('/users/me', { displayName, bio }).then((r) => r.data)
+/**
+ * 自分のプロフィールを更新する（F04）.
+ *
+ * @param avatarKey POST /images（purpose=avatar）で受け取ったキー. 省略（undefined）ならアイコンを変えない
+ * @param removeAvatar true なら既定のアイコンに戻す
+ */
+export const updateMe = ({ displayName, bio, avatarKey, removeAvatar = false }) =>
+  api.put('/users/me', { displayName, bio, avatarKey, removeAvatar }).then((r) => r.data)
 
 /**
  * フォロー（F13）. フォロー済みでも成功する（冪等）. サーバーは JSON 限定なので空のボディ {} を送る.
