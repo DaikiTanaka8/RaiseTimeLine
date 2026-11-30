@@ -13,6 +13,10 @@ public class NotFoundException extends RuntimeException {
     return new NotFoundException("投稿が見つかりません");
   }
 
+  public static NotFoundException user() {
+    return new NotFoundException("ユーザーが見つかりません");
+  }
+
   public static NotFoundException comment() {
     return new NotFoundException("コメントは削除されています");
   }

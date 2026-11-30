@@ -41,6 +41,16 @@ public interface PostMapper {
       @Param("limit") int limit);
 
   /**
+   * そのユーザーの投稿を新しい順に取得する（F03 プロフィール）. 並び順・カーソルは findTimeline と同じ.
+   */
+  List<PostWithAuthor> findByUserId(
+      @Param("userId") long userId,
+      @Param("viewerId") long viewerId,
+      @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+      @Param("cursorId") Long cursorId,
+      @Param("limit") int limit);
+
+  /**
    * 指定位置より新しい、自分以外の投稿の件数を数える. max 件で数えるのをやめる.
    *
    * @param sinceCreatedAt null なら全件が対象

@@ -57,6 +57,19 @@
         LIMIT #{limit}
     </select>
 
+    <!-- プロフィールの投稿一覧（F03）. インデックス (user_id, created_at DESC, id DESC) を使う -->
+    <select id="findByUserId" resultType="PostWithAuthor">
+        SELECT <include refid="postWithAuthorColumns"/>
+        FROM posts p
+        JOIN users u ON u.id = p.user_id
+        WHERE p.user_id = #{userId}
+        <if test="cursorCreatedAt != null">
+            AND (p.created_at, p.id) &lt; (#{cursorCreatedAt}, #{cursorId})
+        </if>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
     <!-- 新着件数. 自分の投稿は数えない. LIMIT で max 件までしか数えない（件数が多くても重くならないように） -->
     <select id="countNewer" resultType="int">
         SELECT count(*)

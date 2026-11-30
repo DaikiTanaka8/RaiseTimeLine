@@ -1,0 +1,174 @@
+package com.raisetimeline.service;
+
+import com.raisetimeline.dto.PostPageResponse;
+import com.raisetimeline.dto.PostResponse;
+import com.raisetimeline.dto.UpdateProfileRequest;
+import com.raisetimeline.dto.UserPageResponse;
+import com.raisetimeline.dto.UserResponse;
+import com.raisetimeline.entity.PostWithAuthor;
+import com.raisetimeline.entity.UserProfile;
+import com.raisetimeline.exception.BadRequestException;
+import com.raisetimeline.exception.NotFoundException;
+import com.raisetimeline.exception.UnauthenticatedException;
+import com.raisetimeline.mapper.PostMapper;
+import com.raisetimeline.mapper.UserMapper;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * プロフィール表示（F03）・プロフィール編集（F04）・フォロー／フォロワー一覧（F14）.
+ *
+ * <p>応答にメールアドレスは含めない（自分自身のプロフィールでも同じ. 自分の email は GET /auth/me のみ）.
+ */
+@Service
+public class UserService {
+
+  /** 表示名の最大文字数. */
+  static final int MAX_DISPLAY_NAME_LENGTH = 30;
+  /** 自己紹介の最大文字数. */
+  static final int MAX_BIO_LENGTH = 160;
+  /** 1 ページの件数（R14）. */
+  static final int PAGE_SIZE = 20;
+
+  private final UserMapper userMapper;
+  private final PostMapper postMapper;
+
+  public UserService(UserMapper userMapper, PostMapper postMapper) {
+    this.userMapper = userMapper;
+    this.postMapper = postMapper;
+  }
+
+  /**
+   * プロフィール（F03）. handle の大文字小文字は区別しない.
+   *
+   * @throws NotFoundException ユーザーが存在しない
+   */
+  @Transactional(readOnly = true)
+  public UserResponse getProfile(long viewerId, String handle) {
+    return userMapper.findProfileByHandle(handle, viewerId)
+        .map(UserResponse::from)
+        .orElseThrow(NotFoundException::user);
+  }
+
+  /**
+   * そのユーザーの投稿一覧の 1 ページ（20 件. 新しい順）.
+   *
+   * @throws NotFoundException ユーザーが存在しない
+   * @throws BadRequestException cursor が正しくない
+   */
+  @Transactional(readOnly = true)
+  public PostPageResponse getPosts(long viewerId, String handle, String cursor) {
+    long userId = requireUserId(handle);
+    PostCursor after = cursor == null ? null : PostCursor.decode(cursor);
+    // 1 件多く取得して、次のページがあるかを判定する
+    List<PostWithAuthor> rows = postMapper.findByUserId(
+        userId,
+        viewerId,
+        after == null ? null : after.createdAt(),
+        after == null ? null : after.id(),
+        PAGE_SIZE + 1);
+
+    boolean hasNext = rows.size() > PAGE_SIZE;
+    List<PostWithAuthor> page = hasNext ? rows.subList(0, PAGE_SIZE) : rows;
+    String nextCursor = hasNext ? PostCursor.of(page.getLast()).encode() : null;
+    // 新着件数の確認はタイムラインだけなので newestCursor は返さない
+    return new PostPageResponse(page.stream().map(PostResponse::from).toList(), nextCursor, null);
+  }
+
+  /**
+   * handle のユーザーがフォローしているユーザー（F14）. followedByMe は閲覧者（viewerId）から見た状態.
+   *
+   * @throws NotFoundException ユーザーが存在しない
+   * @throws BadRequestException cursor が正しくない
+   */
+  @Transactional(readOnly = true)
+  public UserPageResponse getFollowing(long viewerId, String handle, String cursor) {
+    long userId = requireUserId(handle);
+    return toPage(cursor,
+        (at, id, limit) -> userMapper.findFollowing(userId, viewerId, at, id, limit));
+  }
+
+  /**
+   * handle のユーザーのフォロワー（F14）. followedByMe は閲覧者（viewerId）から見た状態.
+   *
+   * @throws NotFoundException ユーザーが存在しない
+   * @throws BadRequestException cursor が正しくない
+   */
+  @Transactional(readOnly = true)
+  public UserPageResponse getFollowers(long viewerId, String handle, String cursor) {
+    long userId = requireUserId(handle);
+    return toPage(cursor,
+        (at, id, limit) -> userMapper.findFollowers(userId, viewerId, at, id, limit));
+  }
+
+  /**
+   * 自分のプロフィールを更新する（F04）. 対象は常にログイン中のユーザー自身.
+   *
+   * <p>アイコン画像（avatarKey）は画像アップロード（F12）が未実装で、アップロード済みのキーが存在しないため、
+   * 指定はすべて不正として扱う. F12 の実装時に「自分がアップロードしたキーか」の確認と古いアイコンの削除に置き換える.
+   *
+   * @throws BadRequestException 入力の検証エラー
+   */
+  @Transactional
+  public UserResponse updateMe(long userId, UpdateProfileRequest request) {
+    String displayName = request.displayName();
+    String bio = request.bio();
+    if (displayName.isEmpty()) {
+      throw BadRequestException.field("displayName", "表示名を入力してください");
+    }
+    // 絵文字などのサロゲートペアも 1 文字として数える（画面の文字数カウンタと合わせる）
+    if (codePoints(displayName) > MAX_DISPLAY_NAME_LENGTH) {
+      throw BadRequestException.field(
+          "displayName", "表示名は" + MAX_DISPLAY_NAME_LENGTH + "文字以内で入力してください");
+    }
+    if (codePoints(bio) > MAX_BIO_LENGTH) {
+      throw BadRequestException.field(
+          "bio", "自己紹介は" + MAX_BIO_LENGTH + "文字以内で入力してください");
+    }
+    if (request.avatarKey() != null) {
+      throw BadRequestException.field("avatarKey", "画像が不正です");
+    }
+
+    int updated = userMapper.updateProfile(
+        userId, displayName, bio.isEmpty() ? null : bio, request.shouldRemoveAvatar());
+    if (updated == 0) {
+      // トークンは有効だがユーザーが削除されている
+      throw new UnauthenticatedException();
+    }
+    return UserResponse.from(userMapper.findProfileById(userId, userId).orElseThrow());
+  }
+
+  private long requireUserId(String handle) {
+    return userMapper.findIdByHandle(handle).orElseThrow(NotFoundException::user);
+  }
+
+  private static int codePoints(String s) {
+    return s.codePointCount(0, s.length());
+  }
+
+  /** フォロー一覧の取得処理（カーソル位置と件数を受け取る）. */
+  @FunctionalInterface
+  private interface FollowQuery {
+    List<UserProfile> find(LocalDateTime cursorCreatedAt, Long cursorUserId, int limit);
+  }
+
+  /** フォロー一覧の 1 ページ. カーソルは (フォロー日時, ユーザー id). */
+  private static UserPageResponse toPage(String cursor, FollowQuery query) {
+    PostCursor after = cursor == null ? null : PostCursor.decode(cursor);
+    List<UserProfile> rows = query.find(
+        after == null ? null : after.createdAt(),
+        after == null ? null : after.id(),
+        PAGE_SIZE + 1);
+
+    boolean hasNext = rows.size() > PAGE_SIZE;
+    List<UserProfile> page = hasNext ? rows.subList(0, PAGE_SIZE) : rows;
+    String nextCursor = null;
+    if (hasNext) {
+      UserProfile last = page.getLast();
+      nextCursor = new PostCursor(last.getFollowedAt(), last.getId()).encode();
+    }
+    return new UserPageResponse(page.stream().map(UserResponse::from).toList(), nextCursor);
+  }
+}
