@@ -14,7 +14,7 @@ import PostCard from './PostCard.jsx'
  * 新着件数を定期的に確認し、あれば上部にバナーを出す（押すと onReload）.
  *
  * ref で prepend(post) を公開する（自分が投稿した直後に先頭へ追加するため）.
- * いいね（F11）の結果は一覧の該当投稿に反映し、削除済みの投稿は一覧から除く.
+ * いいね（F11）・編集（F06）の結果は一覧の該当投稿に反映し、削除した・削除済みの投稿は一覧から除く.
  */
 export default function Timeline({ tab, onReload, ref }) {
   const showToast = useToast()
@@ -31,8 +31,10 @@ export default function Timeline({ tab, onReload, ref }) {
   const updatePost = (id, patch) =>
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
 
+  const deletePost = (id) => setItems((prev) => prev.filter((p) => p.id !== id))
+
   const removePost = (id) => {
-    setItems((prev) => prev.filter((p) => p.id !== id))
+    deletePost(id)
     showToast('投稿が見つかりません', 'error')
   }
 
@@ -56,6 +58,7 @@ export default function Timeline({ tab, onReload, ref }) {
           post={post}
           onChange={(patch) => updatePost(post.id, patch)}
           onGone={() => removePost(post.id)}
+          onDeleted={() => deletePost(post.id)}
         />
       ))}
 

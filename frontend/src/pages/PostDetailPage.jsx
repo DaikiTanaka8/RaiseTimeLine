@@ -25,6 +25,7 @@ export default function PostDetailRoute() {
 
 /**
  * S04 投稿詳細（F08）. 投稿・コメント入力（F09）・コメント一覧（古い順. 編集削除は F10）.
+ * 自分の投稿は編集・削除できる（F06）. 削除したらホーム（S03）へ戻る.
  * 投稿とコメント 1 ページ目は並行して取得する. 閲覧数は数えない・表示しない.
  */
 function PostDetailPage({ id }) {
@@ -132,6 +133,7 @@ function PostDetailPage({ id }) {
             mode="detail"
             onChange={(patch) => setPost((p) => ({ ...p, ...patch }))}
             onGone={postGone}
+            onDeleted={() => navigate('/', { replace: true })}
           />
           <CommentComposer postId={post.id} onCreated={handleCreated} onPostGone={postGone} />
           <h2 className="section-title">コメント</h2>

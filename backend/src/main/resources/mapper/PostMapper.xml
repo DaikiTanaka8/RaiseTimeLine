@@ -41,6 +41,24 @@
         SELECT EXISTS (SELECT 1 FROM posts WHERE id = #{id})
     </select>
 
+    <select id="findById" resultType="Post">
+        SELECT id, user_id, body, created_at, updated_at
+        FROM posts
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateBody">
+        UPDATE posts
+        SET body = #{body},
+            updated_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+        WHERE id = #{id}
+    </update>
+
+    <!-- comments・likes は ON DELETE CASCADE で一緒に削除される（R09） -->
+    <delete id="delete">
+        DELETE FROM posts WHERE id = #{id}
+    </delete>
+
     <!-- カーソル方式: (created_at, id) が前回の末尾より小さいものを新しい順に取得する（R10・R14） -->
     <select id="findTimeline" resultType="PostWithAuthor">
         SELECT <include refid="postWithAuthorColumns"/>

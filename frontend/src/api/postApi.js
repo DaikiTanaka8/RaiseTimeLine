@@ -32,3 +32,9 @@ export const likePost = (id) => api.post(`/posts/${id}/like`, {}).then((r) => r.
 
 /** いいね解除（F11）. 未いいねでも成功する（冪等）. */
 export const unlikePost = (id) => api.delete(`/posts/${id}/like`).then((r) => r.data)
+
+/** 投稿編集（F06。本人のみ・本文のみ）. 更新後の投稿を返す. */
+export const updatePost = (id, body) => api.put(`/posts/${id}`, { body }).then((r) => r.data)
+
+/** 投稿削除（F06。本人のみ）. コメント・いいねも削除される. */
+export const deletePost = (id) => api.delete(`/posts/${id}`)

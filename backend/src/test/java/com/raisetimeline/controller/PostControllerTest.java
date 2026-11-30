@@ -5,8 +5,10 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,7 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** F05 投稿作成・F07 タイムライン（新着件数を含む）・F08 投稿詳細の受け入れ条件. */
+/** F05 投稿作成・F06 投稿編集削除・F07 タイムライン（新着件数を含む）・F08 投稿詳細の受け入れ条件. */
 class PostControllerTest extends IntegrationTestBase {
 
   private static final LocalDateTime BASE = LocalDateTime.of(2026, 11, 1, 12, 0);
@@ -306,7 +308,142 @@ class PostControllerTest extends IntegrationTestBase {
     mockMvc.perform(get("/api/posts/" + postId)).andExpect(status().isUnauthorized());
   }
 
+  // ---- F06 投稿編集・削除 ----
+
+  @Test
+  void 自分の投稿を編集すると編集済みになりコメントといいねは維持される() throws Exception {
+    long postId = insertPost(alice, "前", BASE);
+    jdbcTemplate.update("INSERT INTO likes (user_id, post_id) VALUES (?, ?)", bob, postId);
+    jdbcTemplate.update("INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, 'b')",
+        postId, bob);
+
+    updatePost(alice, postId, "{\"body\":\"  後\\r\\nの本文  \"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(postId))
+        .andExpect(jsonPath("$.body").value("後\nの本文"))
+        .andExpect(jsonPath("$.author.handle").value("alice"))
+        .andExpect(jsonPath("$.edited").value(true))
+        .andExpect(jsonPath("$.likeCount").value(1))
+        .andExpect(jsonPath("$.commentCount").value(1));
+
+    // 他のユーザーから見ても編集済み
+    mockMvc.perform(get("/api/posts/" + postId).cookie(accessCookie(bob)))
+        .andExpect(jsonPath("$.body").value("後\nの本文"))
+        .andExpect(jsonPath("$.edited").value(true))
+        .andExpect(jsonPath("$.likedByMe").value(true));
+  }
+
+  @Test
+  void 本文が変わらない編集では編集済みにならない() throws Exception {
+    long postId = insertPost(alice, "同じ", BASE);
+    updatePost(alice, postId, "{\"body\":\" 同じ \"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.edited").value(false));
+  }
+
+  @Test
+  void 編集で本文が空や281文字なら400で変わらない() throws Exception {
+    long postId = insertPost(alice, "元", BASE);
+    updatePost(alice, postId, "{\"body\":\"   \"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("body"));
+    updatePost(alice, postId, "{}").andExpect(status().isBadRequest());
+    updatePost(alice, postId, "{\"body\":\"" + "あ".repeat(281) + "\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("280文字以内で入力してください"));
+    updatePost(alice, postId, "{\"body\":\"" + "😀".repeat(280) + "\"}")
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 他人の投稿はAPIで直接編集削除しても403で変わらない() throws Exception {
+    long postId = insertPost(alice, "アリスの投稿", BASE);
+
+    updatePost(bob, postId, "{\"body\":\"書き換え\"}")
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.message").value("この操作は許可されていません"));
+    deletePost(bob, postId).andExpect(status().isForbidden());
+
+    assertThat(jdbcTemplate.queryForObject("SELECT body FROM posts", String.class))
+        .isEqualTo("アリスの投稿");
+    assertThat(countPosts()).isEqualTo(1);
+  }
+
+  @Test
+  void 投稿者はリクエストの内容で変えられない() throws Exception {
+    long postId = insertPost(alice, "前", BASE);
+    updatePost(alice, postId, "{\"body\":\"後\",\"userId\":" + bob + "}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.author.handle").value("alice"));
+    assertThat(jdbcTemplate.queryForObject("SELECT user_id FROM posts", Long.class))
+        .isEqualTo(alice);
+  }
+
+  @Test
+  void 自分の投稿を削除するとコメントといいねも消え他のユーザーからも見えなくなる() throws Exception {
+    long postId = insertPost(alice, "消す", BASE);
+    long other = insertPost(alice, "残す", BASE.plusMinutes(1));
+    for (long user : List.of(alice, bob, carol)) {
+      jdbcTemplate.update("INSERT INTO likes (user_id, post_id) VALUES (?, ?)", user, postId);
+      jdbcTemplate.update("INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, 'c')",
+          postId, user);
+    }
+    jdbcTemplate.update("INSERT INTO likes (user_id, post_id) VALUES (?, ?)", bob, other);
+
+    deletePost(alice, postId).andExpect(status().isNoContent());
+
+    assertThat(countPosts()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM comments", Integer.class)).isZero();
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM likes", Integer.class)).isEqualTo(1);
+
+    timeline(bob, "all", null)
+        .andExpect(jsonPath("$.items[*].id", contains((int) other)));
+    mockMvc.perform(get("/api/posts/" + postId).cookie(accessCookie(bob)))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 存在しないか削除済みの投稿の編集削除は404() throws Exception {
+    long postId = insertPost(alice, "本文", BASE);
+    deletePost(alice, postId).andExpect(status().isNoContent());
+
+    updatePost(alice, postId, "{\"body\":\"編集\"}")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("投稿が見つかりません"));
+    deletePost(alice, postId).andExpect(status().isNotFound());
+    deletePost(alice, 99999).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 未ログインの編集削除は401でJSON以外の編集は415() throws Exception {
+    long postId = insertPost(alice, "本文", BASE);
+    mockMvc.perform(put("/api/posts/" + postId)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"編集\"}"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(delete("/api/posts/" + postId)).andExpect(status().isUnauthorized());
+    mockMvc.perform(put("/api/posts/" + postId)
+            .cookie(accessCookie(alice))
+            .contentType(MediaType.APPLICATION_FORM_URLENCODED).content("body=x"))
+        .andExpect(status().isUnsupportedMediaType());
+    assertThat(jdbcTemplate.queryForObject("SELECT body FROM posts", String.class))
+        .isEqualTo("本文");
+  }
+
   // ---- ヘルパー ----
+
+  private ResultActions updatePost(long userId, long id, String json) throws Exception {
+    return mockMvc.perform(put("/api/posts/" + id)
+        .cookie(accessCookie(userId))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(json));
+  }
+
+  private ResultActions deletePost(long userId, long id) throws Exception {
+    return mockMvc.perform(delete("/api/posts/" + id).cookie(accessCookie(userId)));
+  }
 
   private void follow(long follower, long followee) {
     jdbcTemplate.update(
