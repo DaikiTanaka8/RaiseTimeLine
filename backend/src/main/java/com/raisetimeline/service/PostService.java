@@ -3,9 +3,11 @@ package com.raisetimeline.service;
 import com.raisetimeline.dto.CreatePostRequest;
 import com.raisetimeline.dto.PostPageResponse;
 import com.raisetimeline.dto.PostResponse;
+import com.raisetimeline.dto.UpdatePostRequest;
 import com.raisetimeline.entity.Post;
 import com.raisetimeline.entity.PostWithAuthor;
 import com.raisetimeline.exception.BadRequestException;
+import com.raisetimeline.exception.ForbiddenException;
 import com.raisetimeline.exception.NotFoundException;
 import com.raisetimeline.mapper.PostMapper;
 import java.util.List;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 投稿作成（F05）・タイムライン（F07）・投稿詳細（F08）.
+ * 投稿作成（F05）・投稿編集削除（F06）・タイムライン（F07）・投稿詳細（F08）.
  *
  * <p>閲覧数・インプレッションは数えない. タイムラインや新着件数を取得しても閲覧記録は残さない.
  */
@@ -47,13 +49,7 @@ public class PostService {
   public PostResponse create(long userId, CreatePostRequest request) {
     String body = request.body();
     List<String> imageKeys = request.imageKeys();
-    if (body.isEmpty() && imageKeys.isEmpty()) {
-      throw BadRequestException.field("body", "本文か画像を入力してください");
-    }
-    // 絵文字などのサロゲートペアも 1 文字として数える（画面の文字数カウンタと合わせる）
-    if (body.codePointCount(0, body.length()) > MAX_BODY_LENGTH) {
-      throw BadRequestException.field("body", MAX_BODY_LENGTH + "文字以内で入力してください");
-    }
+    validateBody(body, !imageKeys.isEmpty());
     if (imageKeys.size() > MAX_IMAGES) {
       throw BadRequestException.field("imageKeys", "画像は" + MAX_IMAGES + "枚までです");
     }
@@ -66,6 +62,41 @@ public class PostService {
     post.setBody(body);
     postMapper.insert(post);
     return PostResponse.from(postMapper.findByIdWithAuthor(post.getId(), userId).orElseThrow());
+  }
+
+  /**
+   * 自分の投稿の本文を編集する（F06）. 本文が変わらなければ更新しない（「編集済み」にしない）.
+   *
+   * <p>画像（F12）は未実装で、画像付きの投稿は存在しないため、本文は常に必須. F12 の実装時に
+   * 「画像が 1 枚以上あれば本文は空でもよい」に置き換える.
+   *
+   * @throws NotFoundException 投稿が存在しない
+   * @throws ForbiddenException 本人ではない
+   * @throws BadRequestException 本文の検証エラー
+   */
+  @Transactional
+  public PostResponse update(long userId, long postId, UpdatePostRequest request) {
+    Post post = requireOwnPost(userId, postId);
+    validateBody(request.body(), false);
+    if (!post.getBody().equals(request.body())) {
+      postMapper.updateBody(postId, request.body());
+    }
+    return PostResponse.from(postMapper.findByIdWithAuthor(postId, userId).orElseThrow());
+  }
+
+  /**
+   * 自分の投稿を削除する（F06）. コメント・いいねも一緒に削除される（R09）.
+   *
+   * <p>画像（F12）は未実装. F12 の実装時に、削除前に画像キーを取得し、DB の削除後に S3 から削除する
+   * （S3 の削除に失敗しても DB の削除は成功として扱い、ログに残す. R15）.
+   *
+   * @throws NotFoundException 投稿が存在しない
+   * @throws ForbiddenException 本人ではない
+   */
+  @Transactional
+  public void delete(long userId, long postId) {
+    requireOwnPost(userId, postId);
+    postMapper.delete(postId);
   }
 
   /**
@@ -122,5 +153,25 @@ public class PostService {
         from == null ? null : from.createdAt(),
         from == null ? null : from.id(),
         MAX_NEW_COUNT);
+  }
+
+  /** 本文の検証（R01・R02）. 画像があれば本文は空でもよい. */
+  private static void validateBody(String body, boolean hasImages) {
+    if (body.isEmpty() && !hasImages) {
+      throw BadRequestException.field("body", "本文か画像を入力してください");
+    }
+    // 絵文字などのサロゲートペアも 1 文字として数える（画面の文字数カウンタと合わせる）
+    if (body.codePointCount(0, body.length()) > MAX_BODY_LENGTH) {
+      throw BadRequestException.field("body", MAX_BODY_LENGTH + "文字以内で入力してください");
+    }
+  }
+
+  /** 存在しなければ 404、本人でなければ 403（R07）. user_id はログイン情報と照合する. */
+  private Post requireOwnPost(long userId, long postId) {
+    Post post = postMapper.findById(postId).orElseThrow(NotFoundException::post);
+    if (post.getUserId() != userId) {
+      throw new ForbiddenException();
+    }
+    return post;
   }
 }

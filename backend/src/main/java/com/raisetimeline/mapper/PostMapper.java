@@ -26,6 +26,15 @@ public interface PostMapper {
 
   boolean existsById(long id);
 
+  /** 本人確認用. */
+  Optional<Post> findById(long id);
+
+  /** 本文を変更し、updated_at を現在時刻（UTC）にする（R08）. */
+  int updateBody(@Param("id") long id, @Param("body") String body);
+
+  /** 投稿を削除する. コメント・いいねは外部キーの ON DELETE CASCADE で削除される（R09）. */
+  int delete(long id);
+
   /**
    * タイムラインを新しい順（created_at 降順、同時刻は id 降順）に取得する.
    *

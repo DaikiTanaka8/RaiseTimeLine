@@ -4,15 +4,18 @@ import com.raisetimeline.dto.CreatePostRequest;
 import com.raisetimeline.dto.NewPostsCountResponse;
 import com.raisetimeline.dto.PostPageResponse;
 import com.raisetimeline.dto.PostResponse;
+import com.raisetimeline.dto.UpdatePostRequest;
 import com.raisetimeline.security.AuthUser;
 import com.raisetimeline.service.PostService;
 import com.raisetimeline.service.TimelineTab;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,7 +23,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 投稿 API（F05 投稿作成・F07 タイムライン・F08 投稿詳細）. 投稿者はリクエストではなくログイン情報から決める.
+ * 投稿 API（F05 投稿作成・F06 投稿編集削除・F07 タイムライン・F08 投稿詳細）.
+ * 投稿者はリクエストではなくログイン情報から決め、編集・削除は本人のみ.
  */
 @RestController
 @RequestMapping("/api/posts")
@@ -63,5 +67,21 @@ public class PostController {
   public PostResponse create(
       @AuthenticationPrincipal AuthUser authUser, @RequestBody CreatePostRequest request) {
     return postService.create(authUser.id(), request);
+  }
+
+  /** 投稿編集（本人のみ. 本文のみ）. */
+  @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+  public PostResponse update(
+      @AuthenticationPrincipal AuthUser authUser,
+      @PathVariable long id,
+      @RequestBody UpdatePostRequest request) {
+    return postService.update(authUser.id(), id, request);
+  }
+
+  /** 投稿削除（本人のみ）. */
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@AuthenticationPrincipal AuthUser authUser, @PathVariable long id) {
+    postService.delete(authUser.id(), id);
   }
 }
