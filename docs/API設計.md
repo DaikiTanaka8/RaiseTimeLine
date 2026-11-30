@@ -57,9 +57,12 @@
   "avatarUrl": "https://...",
   "followingCount": 5,
   "followerCount": 8,
-  "followedByMe": false
+  "followedByMe": false,
+  "createdAt": "2026-11-20T09:00:00Z"
 }
 ```
+
+`email` は含めない（本人のプロフィールでも同じ）。`followingCount` / `followerCount` は全ユーザー分の件数。`followedByMe` は**リクエストしたユーザー自身から見た**フォロー状態（自分自身なら常に `false`）。`createdAt` は登録日時（S05 の「登録日」）。
 
 ---
 
@@ -74,9 +77,9 @@
 | POST | /auth/refresh | - | リフレッシュトークン Cookie でアクセストークンとリフレッシュトークンを再発行（ローテーション）。204。401: リフレッシュトークンがない・無効・期限切れ・使用済み。ボディは空の `{}`（JSON 限定。それ以外は 415） | F02 |
 | POST | /auth/logout | - | ログアウト（リフレッシュトークンを DB から削除し、両方の Cookie を破棄）。未ログインでも 204（冪等）。ボディは空の `{}`（JSON 限定。それ以外は 415） | F02 |
 | GET | /auth/me | ○ | ログイン中の自分の情報 | F02 |
-| GET | /users/{handle} | ○ | プロフィール取得（`User`） | F03 |
-| GET | /users/{handle}/posts | ○ | そのユーザーの投稿一覧（`Post[]`、カーソル） | F03 |
-| PUT | /users/me | ○ | プロフィール更新（表示名・自己紹介・`avatarKey`） | F04 |
+| GET | /users/{handle} | ○ | プロフィール取得（`User`）。handle が存在しなければ 404 | F03 |
+| GET | /users/{handle}/posts | ○ | そのユーザーの投稿一覧（新しい順、カーソル）。応答は `{ items: Post[], nextCursor }`。handle が存在しなければ 404 | F03 |
+| PUT | /users/me | ○ | プロフィール更新。`{ displayName, bio, avatarKey, removeAvatar }`（JSON 限定）。200 と `User`。`avatarKey` は画像アップロード（F12）の実装までは指定すると 400「画像が不正です」 | F04 |
 | GET | /users/search | ○ | ユーザー検索。`q`（任意）・`cursor`。`q` 未指定は新規ユーザー一覧 | F15 |
 
 ### 投稿
@@ -110,10 +113,10 @@
 
 | メソッド | パス | 認証 | 説明 | 機能 |
 |---------|------|------|------|------|
-| POST | /users/{handle}/follow | ○ | フォローする（冪等）。自分自身は 400 | F13 |
-| DELETE | /users/{handle}/follow | ○ | フォロー解除（冪等） | F13 |
-| GET | /users/{handle}/following | ○ | フォロー中一覧（`User[]`、カーソル） | F14 |
-| GET | /users/{handle}/followers | ○ | フォロワー一覧（`User[]`、カーソル） | F14 |
+| POST | /users/{handle}/follow | ○ | フォローする。すでにフォロー済みでも 200（冪等）。`{ followedByMe, followerCount }` を返す。自分自身は 400、handle が存在しなければ 404。ボディは空の `{}`（JSON 限定。それ以外は 415） | F13 |
+| DELETE | /users/{handle}/follow | ○ | フォロー解除。未フォローでも 200（冪等）。`{ followedByMe, followerCount }` を返す。自分自身は 400、handle が存在しなければ 404 | F13 |
+| GET | /users/{handle}/following | ○ | フォロー中一覧（フォロー日時の新しい順、カーソル）。応答は `{ items: User[], nextCursor }` | F14 |
+| GET | /users/{handle}/followers | ○ | フォロワー一覧（フォロー日時の新しい順、カーソル）。応答は `{ items: User[], nextCursor }` | F14 |
 
 ### 画像
 
