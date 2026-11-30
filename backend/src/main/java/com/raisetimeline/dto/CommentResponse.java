@@ -17,12 +17,17 @@ public record CommentResponse(
     Instant createdAt,
     boolean edited) {
 
-  /** DB の日時は UTC. avatarUrl は画像機能（F12）ができるまで常に null. */
-  public static CommentResponse from(CommentWithAuthor comment) {
+  /**
+   * DB の日時は UTC.
+   *
+   * @param authorAvatarUrl コメントした人のアイコンの署名付き URL. 未設定は null
+   */
+  public static CommentResponse from(CommentWithAuthor comment, String authorAvatarUrl) {
     return new CommentResponse(
         comment.getId(),
         comment.getBody(),
-        new PostResponse.Author(comment.getAuthorHandle(), comment.getAuthorDisplayName(), null),
+        new PostResponse.Author(
+            comment.getAuthorHandle(), comment.getAuthorDisplayName(), authorAvatarUrl),
         comment.getCreatedAt().toInstant(ZoneOffset.UTC),
         comment.getUpdatedAt().isAfter(comment.getCreatedAt()));
   }

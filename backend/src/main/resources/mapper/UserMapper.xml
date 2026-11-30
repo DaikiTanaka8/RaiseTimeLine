@@ -92,11 +92,18 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 表示名・自己紹介の更新. removeAvatar のときはアイコンを既定に戻す -->
+    <select id="findAvatarKeyForUpdate" resultType="string">
+        SELECT avatar_key FROM users WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <!-- 表示名・自己紹介・アイコンの更新. avatarKey 指定時は差し替え、removeAvatar のときは既定に戻す -->
     <update id="updateProfile">
         UPDATE users
         SET display_name = #{displayName},
             bio = #{bio},
+            <if test="avatarKey != null">
+                avatar_key = #{avatarKey},
+            </if>
             <if test="removeAvatar">
                 avatar_key = NULL,
             </if>

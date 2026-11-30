@@ -22,13 +22,17 @@ public record UserResponse(
     boolean followedByMe,
     Instant createdAt) {
 
-  /** DB の日時は UTC. avatarUrl は画像機能（F12）ができるまで常に null. */
-  public static UserResponse from(UserProfile user) {
+  /**
+   * DB の日時は UTC.
+   *
+   * @param avatarUrl アイコンの署名付き URL. 未設定は null
+   */
+  public static UserResponse from(UserProfile user, String avatarUrl) {
     return new UserResponse(
         user.getHandle(),
         user.getDisplayName(),
         user.getBio(),
-        null,
+        avatarUrl,
         user.getFollowingCount(),
         user.getFollowerCount(),
         user.isFollowedByMe(),

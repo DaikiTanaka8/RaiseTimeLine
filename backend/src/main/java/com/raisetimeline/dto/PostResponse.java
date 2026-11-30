@@ -37,14 +37,15 @@ public record PostResponse(
   /**
    * 投稿と投稿者から作る. DB の日時は UTC.
    *
-   * <p>画像（F12）は未実装のため常に空. avatarUrl も画像機能ができるまで常に null.
+   * @param images 表示順に並べた添付画像
+   * @param authorAvatarUrl 投稿者のアイコンの署名付き URL. 未設定は null
    */
-  public static PostResponse from(PostWithAuthor post) {
+  public static PostResponse from(PostWithAuthor post, List<Image> images, String authorAvatarUrl) {
     return new PostResponse(
         post.getId(),
         post.getBody(),
-        List.of(),
-        new Author(post.getAuthorHandle(), post.getAuthorDisplayName(), null),
+        List.copyOf(images),
+        new Author(post.getAuthorHandle(), post.getAuthorDisplayName(), authorAvatarUrl),
         post.getCreatedAt().toInstant(ZoneOffset.UTC),
         post.getUpdatedAt().isAfter(post.getCreatedAt()),
         post.getLikeCount(),

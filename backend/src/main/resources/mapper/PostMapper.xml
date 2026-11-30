@@ -54,7 +54,7 @@
         WHERE id = #{id}
     </update>
 
-    <!-- comments・likes は ON DELETE CASCADE で一緒に削除される（R09） -->
+    <!-- post_images・comments・likes は ON DELETE CASCADE で一緒に削除される（R09） -->
     <delete id="delete">
         DELETE FROM posts WHERE id = #{id}
     </delete>
@@ -86,6 +86,32 @@
         </if>
         ORDER BY p.created_at DESC, p.id DESC
         LIMIT #{limit}
+    </select>
+
+    <!-- 添付画像（F05）. sort_order は keys の順 -->
+    <insert id="insertImages">
+        INSERT INTO post_images (post_id, image_key, sort_order)
+        VALUES
+        <foreach collection="keys" item="key" index="i" separator=",">
+            (#{postId}, #{key}, #{i})
+        </foreach>
+    </insert>
+
+    <!-- 表示する投稿の分を IN でまとめて取得する（N+1 対策）. uq_post_images_post_id_sort_order を使う -->
+    <select id="findImagesByPostIds" resultType="PostImage">
+        SELECT post_id, image_key, sort_order
+        FROM post_images
+        WHERE post_id IN
+        <foreach collection="postIds" item="postId" open="(" separator="," close=")">#{postId}</foreach>
+        ORDER BY post_id, sort_order
+    </select>
+
+    <select id="findImageKeys" resultType="string">
+        SELECT image_key FROM post_images WHERE post_id = #{postId} ORDER BY sort_order
+    </select>
+
+    <select id="countImages" resultType="int">
+        SELECT count(*) FROM post_images WHERE post_id = #{postId}
     </select>
 
     <!-- 新着件数. 自分の投稿は数えない. LIMIT で max 件までしか数えない（件数が多くても重くならないように） -->
