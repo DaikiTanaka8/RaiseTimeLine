@@ -1,6 +1,7 @@
 package com.raisetimeline.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -171,18 +172,78 @@ class UserControllerTest extends IntegrationTestBase {
   }
 
   @Test
-  void アイコン画像のキーは画像機能の実装まで400() throws Exception {
-    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"avatars/x.png\"}")
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.fieldErrors[0].field").value("avatarKey"))
-        .andExpect(jsonPath("$.fieldErrors[0].message").value("画像が不正です"));
+  void アイコンを設定するとプロフィールと投稿とログイン中の情報に署名付きURLで出る() throws Exception {
+    String key = uploadImage(alice, "avatar");
+    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"" + key + "\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.avatarUrl", containsString(key)));
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT avatar_key FROM users WHERE id = ?", String.class, alice)).isEqualTo(key);
+
+    mockMvc.perform(get("/api/users/alice").cookie(accessCookie(bob)))
+        .andExpect(jsonPath("$.avatarUrl", containsString(key)));
+    mockMvc.perform(get("/api/auth/me").cookie(accessCookie(alice)))
+        .andExpect(jsonPath("$.avatarUrl", containsString(key)));
+    insertPost(alice, "投稿", BASE);
+    mockMvc.perform(get("/api/users/alice/posts").cookie(accessCookie(bob)))
+        .andExpect(jsonPath("$.items[0].author.avatarUrl", containsString(key)));
   }
 
   @Test
-  void 既定のアイコンに戻せる() throws Exception {
-    jdbcTemplate.update("UPDATE users SET avatar_key = 'avatars/old.png' WHERE id = ?", alice);
+  void アイコンを変更すると古いアイコンはS3からも消え省略すると変わらない() throws Exception {
+    String oldKey = uploadImage(alice, "avatar");
+    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"" + oldKey + "\"}")
+        .andExpect(status().isOk());
+    String newKey = uploadImage(alice, "avatar");
+
+    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"" + newKey + "\"}")
+        .andExpect(status().isOk());
+    assertThat(existsInS3(oldKey)).isFalse();
+    assertThat(existsInS3(newKey)).isTrue();
+    assertThat(jdbcTemplate.queryForList("SELECT image_key FROM uploads", String.class))
+        .containsExactly(newKey);
+
+    // 同じキーを指定し直しても、省略しても消えない
+    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"" + newKey + "\"}")
+        .andExpect(status().isOk());
+    updateMe(alice, "{\"displayName\":\"アリス2\"}").andExpect(status().isOk());
+    assertThat(existsInS3(newKey)).isTrue();
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT avatar_key FROM users WHERE id = ?", String.class, alice)).isEqualTo(newKey);
+  }
+
+  @Test
+  void 既定のアイコンに戻すと古いアイコンはS3からも消える() throws Exception {
+    String key = uploadImage(alice, "avatar");
+    updateMe(alice, "{\"displayName\":\"アリス\",\"avatarKey\":\"" + key + "\"}");
+
+    updateMe(alice, "{\"displayName\":\"アリス\",\"removeAvatar\":true}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.avatarUrl").isEmpty());
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT avatar_key FROM users WHERE id = ?", String.class, alice)).isNull();
+    assertThat(existsInS3(key)).isFalse();
+
+    // 未設定のまま戻しても 200
     updateMe(alice, "{\"displayName\":\"アリス\",\"removeAvatar\":true}")
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void 他人や投稿用や存在しない画像キーと既定に戻すとの同時指定は400で変わらない() throws Exception {
+    String bobsAvatar = uploadImage(bob, "avatar");
+    String postImage = uploadImage(alice, "post");
+    String mine = uploadImage(alice, "avatar");
+    for (String json : new String[] {
+        "{\"displayName\":\"アリス\",\"avatarKey\":\"" + bobsAvatar + "\"}",
+        "{\"displayName\":\"アリス\",\"avatarKey\":\"" + postImage + "\"}",
+        "{\"displayName\":\"アリス\",\"avatarKey\":\"avatars/1/none.png\"}",
+        "{\"displayName\":\"アリス\",\"avatarKey\":\"" + mine + "\",\"removeAvatar\":true}"}) {
+      updateMe(alice, json)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.fieldErrors[0].field").value("avatarKey"))
+          .andExpect(jsonPath("$.fieldErrors[0].message").value("画像が不正です"));
+    }
     assertThat(jdbcTemplate.queryForObject(
         "SELECT avatar_key FROM users WHERE id = ?", String.class, alice)).isNull();
   }
