@@ -21,3 +21,9 @@ export function formatRelative(iso, now = Date.now()) {
     ? `${d.getMonth() + 1}月${d.getDate()}日`
     : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
+
+/** 例: 2026年11月24日（プロフィールの登録日. F03）. */
+export function formatDate(iso) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+}

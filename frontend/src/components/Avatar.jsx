@@ -21,10 +21,12 @@ function colorsOf(handle) {
 
 /**
  * ユーザーのアイコン. 画像が未設定（avatarUrl が null）なら表示名の頭文字を表示する.
- * アイコン画像の表示はプロフィール編集・画像（F04・F12）で対応する.
+ * アイコン画像の表示は画像（F12）で対応する.
+ *
+ * @param size sm（36px）/ md（44px. 既定）/ xl（112px. プロフィール）
  */
 export default function Avatar({ user, size = 'md' }) {
-  const className = `avatar${size === 'sm' ? ' sm' : ''}`
+  const className = `avatar${size === 'md' ? '' : ` ${size}`}`
   const alt = `${user.displayName}のアイコン`
   if (user.avatarUrl) {
     return <img className={className} src={user.avatarUrl} alt={alt} />
