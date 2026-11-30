@@ -12,9 +12,13 @@ public record MeResponse(
     String bio,
     String avatarUrl) {
 
-  /** User から作る. avatarUrl は画像機能（F12）ができるまで常に null. */
-  public static MeResponse from(User user) {
+  /**
+   * User から作る.
+   *
+   * @param avatarUrl アイコンの署名付き URL. 未設定は null
+   */
+  public static MeResponse from(User user, String avatarUrl) {
     return new MeResponse(
-        user.getHandle(), user.getDisplayName(), user.getEmail(), user.getBio(), null);
+        user.getHandle(), user.getDisplayName(), user.getEmail(), user.getBio(), avatarUrl);
   }
 }

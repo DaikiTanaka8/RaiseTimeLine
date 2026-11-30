@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.raisetimeline.mapper.UploadMapper">
+
+    <!-- 投稿にもアイコンにも使われていない -->
+    <sql id="unusedCondition">
+        NOT EXISTS (SELECT 1 FROM post_images pi WHERE pi.image_key = up.image_key)
+        AND NOT EXISTS (SELECT 1 FROM users us WHERE us.avatar_key = up.image_key)
+    </sql>
+
+    <!-- created_at は DB の既定値（UTC）に任せる -->
+    <insert id="insert">
+        INSERT INTO uploads (image_key, user_id, purpose)
+        VALUES (#{imageKey}, #{userId}, #{purpose})
+    </insert>
+
+    <select id="countAttachablePostImages" resultType="int">
+        SELECT count(*)
+        FROM uploads up
+        WHERE up.user_id = #{userId}
+          AND up.purpose = 'post'
+          AND up.image_key IN
+          <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+          AND NOT EXISTS (SELECT 1 FROM post_images pi WHERE pi.image_key = up.image_key)
+    </select>
+
+    <select id="existsAvatar" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM uploads
+            WHERE image_key = #{key} AND user_id = #{userId} AND purpose = 'avatar'
+        )
+    </select>
+
+    <delete id="deleteByKeys">
+        DELETE FROM uploads
+        WHERE image_key IN
+        <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </delete>
+
+    <!-- idx_uploads_created_at で古いものから探す -->
+    <select id="findOrphanKeys" resultType="string">
+        SELECT up.image_key
+        FROM uploads up
+        WHERE up.created_at &lt; #{before}
+          AND <include refid="unusedCondition"/>
+        ORDER BY up.created_at
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteIfOrphan">
+        DELETE FROM uploads up
+        WHERE up.image_key = #{key}
+          AND <include refid="unusedCondition"/>
+    </delete>
+
+</mapper>

@@ -1,8 +1,10 @@
 package com.raisetimeline.mapper;
 
 import com.raisetimeline.entity.Post;
+import com.raisetimeline.entity.PostImage;
 import com.raisetimeline.entity.PostWithAuthor;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
@@ -70,4 +72,20 @@ public interface PostMapper {
       @Param("sinceCreatedAt") LocalDateTime sinceCreatedAt,
       @Param("sinceId") Long sinceId,
       @Param("max") int max);
+
+  /**
+   * 添付画像を登録する（F05）. sort_order は keys の順（0 から）.
+   *
+   * @param keys 1〜4 件
+   */
+  int insertImages(@Param("postId") long postId, @Param("keys") List<String> keys);
+
+  /** 複数の投稿の添付画像を 1 回で取得する（N+1 対策）. 投稿 ID・表示順に並べる. */
+  List<PostImage> findImagesByPostIds(@Param("postIds") Collection<Long> postIds);
+
+  /** 投稿の添付画像のキー（表示順）. 削除時に S3 から消すために使う. */
+  List<String> findImageKeys(long postId);
+
+  /** 投稿の添付画像の枚数. */
+  int countImages(long postId);
 }

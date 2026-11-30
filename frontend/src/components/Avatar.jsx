@@ -20,8 +20,7 @@ function colorsOf(handle) {
 }
 
 /**
- * ユーザーのアイコン. 画像が未設定（avatarUrl が null）なら表示名の頭文字を表示する.
- * アイコン画像の表示は画像（F12）で対応する.
+ * ユーザーのアイコン. 画像（avatarUrl. 署名付き URL）は正方形に切り抜いて表示し、未設定（null）なら表示名の頭文字を表示する.
  *
  * @param size sm（36px）/ md（44px. 既定）/ xl（112px. プロフィール）
  */

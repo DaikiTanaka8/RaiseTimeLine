@@ -29,10 +29,13 @@ public class CommentService {
 
   private final CommentMapper commentMapper;
   private final PostMapper postMapper;
+  private final ImageStorage imageStorage;
 
-  public CommentService(CommentMapper commentMapper, PostMapper postMapper) {
+  public CommentService(
+      CommentMapper commentMapper, PostMapper postMapper, ImageStorage imageStorage) {
     this.commentMapper = commentMapper;
     this.postMapper = postMapper;
+    this.imageStorage = imageStorage;
   }
 
   /**
@@ -60,7 +63,7 @@ public class CommentService {
       CommentWithAuthor last = page.getLast();
       nextCursor = new PostCursor(last.getCreatedAt(), last.getId()).encode();
     }
-    return new CommentPageResponse(page.stream().map(CommentResponse::from).toList(), nextCursor);
+    return new CommentPageResponse(page.stream().map(this::toResponse).toList(), nextCursor);
   }
 
   /**
@@ -79,7 +82,7 @@ public class CommentService {
     comment.setUserId(userId);
     comment.setBody(request.body());
     commentMapper.insert(comment);
-    return CommentResponse.from(commentMapper.findByIdWithAuthor(comment.getId()).orElseThrow());
+    return toResponse(commentMapper.findByIdWithAuthor(comment.getId()).orElseThrow());
   }
 
   /**
@@ -96,7 +99,7 @@ public class CommentService {
     if (!comment.getBody().equals(request.body())) {
       commentMapper.updateBody(commentId, request.body());
     }
-    return CommentResponse.from(commentMapper.findByIdWithAuthor(commentId).orElseThrow());
+    return toResponse(commentMapper.findByIdWithAuthor(commentId).orElseThrow());
   }
 
   /**
@@ -134,5 +137,9 @@ public class CommentService {
       throw new ForbiddenException();
     }
     return comment;
+  }
+
+  private CommentResponse toResponse(CommentWithAuthor comment) {
+    return CommentResponse.from(comment, imageStorage.presignedUrl(comment.getAuthorAvatarKey()));
   }
 }

@@ -22,7 +22,21 @@
         <!-- Spring Boot 4.0.x に対応する MyBatis Starter -->
         <mybatis-spring-boot.version>4.0.1</mybatis-spring-boot.version>
         <jjwt.version>0.13.0</jjwt.version>
+        <aws-sdk.version>2.59.13</aws-sdk.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- AWS SDK for Java v2 のモジュールのバージョンをそろえる -->
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws-sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -76,6 +90,12 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- 画像の保存（S3）. 署名付き URL の生成（S3Presigner）も含む -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
         </dependency>
 
         <!-- テスト -->

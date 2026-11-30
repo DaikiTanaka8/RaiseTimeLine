@@ -10,7 +10,10 @@ import com.raisetimeline.exception.BadRequestException;
 import com.raisetimeline.exception.ForbiddenException;
 import com.raisetimeline.exception.NotFoundException;
 import com.raisetimeline.mapper.PostMapper;
+import com.raisetimeline.mapper.UploadMapper;
+import java.util.HashSet;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,16 +35,23 @@ public class PostService {
   static final int MAX_NEW_COUNT = 100;
 
   private final PostMapper postMapper;
+  private final UploadMapper uploadMapper;
+  private final ImageStorage imageStorage;
+  private final PostResponseAssembler assembler;
 
-  public PostService(PostMapper postMapper) {
+  public PostService(PostMapper postMapper, UploadMapper uploadMapper, ImageStorage imageStorage,
+      PostResponseAssembler assembler) {
     this.postMapper = postMapper;
+    this.uploadMapper = uploadMapper;
+    this.imageStorage = imageStorage;
+    this.assembler = assembler;
   }
 
   /**
    * 投稿する. 本文か画像のどちらかは必須（R02）.
    *
-   * <p>画像（F12）は未実装で、アップロード済みの画像キーが存在しないため、画像キーの指定はすべて不正として扱う.
-   * F12 の実装時に「自分がアップロードしたキーか」の確認と post_images への登録に置き換える.
+   * <p>画像は、自分が POST /images（purpose=post）でアップロードし、まだどの投稿にも使っていないキーだけを指定できる（F12）.
+   * imageKeys の順が表示順.
    *
    * @throws BadRequestException 本文・画像の検証エラー
    */
@@ -54,21 +64,33 @@ public class PostService {
       throw BadRequestException.field("imageKeys", "画像は" + MAX_IMAGES + "枚までです");
     }
     if (!imageKeys.isEmpty()) {
-      throw BadRequestException.field("imageKeys", "画像が不正です");
+      boolean duplicated = new HashSet<>(imageKeys).size() != imageKeys.size();
+      if (duplicated
+          || uploadMapper.countAttachablePostImages(userId, imageKeys) != imageKeys.size()) {
+        throw invalidImage();
+      }
     }
 
     Post post = new Post();
     post.setUserId(userId);
     post.setBody(body);
     postMapper.insert(post);
-    return PostResponse.from(postMapper.findByIdWithAuthor(post.getId(), userId).orElseThrow());
+    if (!imageKeys.isEmpty()) {
+      try {
+        postMapper.insertImages(post.getId(), imageKeys);
+      } catch (DataIntegrityViolationException e) {
+        // 同じ画像を使った投稿が同時に作られた（image_key の UNIQUE）か、確認後に画像の記録が消えた（uploads への FK）.
+        // トランザクションごと取り消す
+        throw invalidImage();
+      }
+    }
+    return assembler.toResponse(postMapper.findByIdWithAuthor(post.getId(), userId).orElseThrow());
   }
 
   /**
    * 自分の投稿の本文を編集する（F06）. 本文が変わらなければ更新しない（「編集済み」にしない）.
    *
-   * <p>画像（F12）は未実装で、画像付きの投稿は存在しないため、本文は常に必須. F12 の実装時に
-   * 「画像が 1 枚以上あれば本文は空でもよい」に置き換える.
+   * <p>画像は変更できない. 画像が 1 枚以上あれば本文は空にしてもよい（R02）.
    *
    * @throws NotFoundException 投稿が存在しない
    * @throws ForbiddenException 本人ではない
@@ -77,18 +99,17 @@ public class PostService {
   @Transactional
   public PostResponse update(long userId, long postId, UpdatePostRequest request) {
     Post post = requireOwnPost(userId, postId);
-    validateBody(request.body(), false);
+    validateBody(request.body(), postMapper.countImages(postId) > 0);
     if (!post.getBody().equals(request.body())) {
       postMapper.updateBody(postId, request.body());
     }
-    return PostResponse.from(postMapper.findByIdWithAuthor(postId, userId).orElseThrow());
+    return assembler.toResponse(postMapper.findByIdWithAuthor(postId, userId).orElseThrow());
   }
 
   /**
-   * 自分の投稿を削除する（F06）. コメント・いいねも一緒に削除される（R09）.
+   * 自分の投稿を削除する（F06）. 画像・コメント・いいねも一緒に削除される（R09）.
    *
-   * <p>画像（F12）は未実装. F12 の実装時に、削除前に画像キーを取得し、DB の削除後に S3 から削除する
-   * （S3 の削除に失敗しても DB の削除は成功として扱い、ログに残す. R15）.
+   * <p>画像は、DB の削除がコミットされてから S3 から削除する（S3 の削除に失敗しても DB の削除は成功として扱い、ログに残す. R15）.
    *
    * @throws NotFoundException 投稿が存在しない
    * @throws ForbiddenException 本人ではない
@@ -96,7 +117,12 @@ public class PostService {
   @Transactional
   public void delete(long userId, long postId) {
     requireOwnPost(userId, postId);
+    List<String> imageKeys = postMapper.findImageKeys(postId);
     postMapper.delete(postId);
+    if (!imageKeys.isEmpty()) {
+      uploadMapper.deleteByKeys(imageKeys);
+      imageStorage.deleteAfterCommit(imageKeys);
+    }
   }
 
   /**
@@ -107,7 +133,7 @@ public class PostService {
   @Transactional(readOnly = true)
   public PostResponse getPost(long viewerId, long postId) {
     return postMapper.findByIdWithAuthor(postId, viewerId)
-        .map(PostResponse::from)
+        .map(assembler::toResponse)
         .orElseThrow(NotFoundException::post);
   }
 
@@ -135,7 +161,7 @@ public class PostService {
         ? PostCursor.of(page.getFirst()).encode()
         : null;
     return new PostPageResponse(
-        page.stream().map(PostResponse::from).toList(), nextCursor, newestCursor);
+        assembler.toResponses(page), nextCursor, newestCursor);
   }
 
   /**
@@ -164,6 +190,10 @@ public class PostService {
     if (body.codePointCount(0, body.length()) > MAX_BODY_LENGTH) {
       throw BadRequestException.field("body", MAX_BODY_LENGTH + "文字以内で入力してください");
     }
+  }
+
+  private static BadRequestException invalidImage() {
+    return BadRequestException.field("imageKeys", "画像が不正です");
   }
 
   /** 存在しなければ 404、本人でなければ 403（R07）. user_id はログイン情報と照合する. */

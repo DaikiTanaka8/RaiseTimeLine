@@ -119,3 +119,21 @@ export function CalendarIcon() {
     </Svg>
   )
 }
+
+export function ImageIcon() {
+  return (
+    <Svg>
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" {...line} strokeWidth={1.7} />
+      <circle cx="9" cy="10" r="1.8" fill="currentColor" />
+      <path d="m4 18 5.5-5 4 3.5 2.5-2 4 3.5" {...line} strokeWidth={1.7} strokeLinejoin="round" />
+    </Svg>
+  )
+}
+
+export function CloseIcon() {
+  return (
+    <Svg>
+      <path d="M6 6l12 12M18 6 6 18" {...line} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  )
+}

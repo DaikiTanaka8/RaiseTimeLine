@@ -1,7 +1,6 @@
 package com.raisetimeline.service;
 
 import com.raisetimeline.dto.PostPageResponse;
-import com.raisetimeline.dto.PostResponse;
 import com.raisetimeline.dto.UpdateProfileRequest;
 import com.raisetimeline.dto.UserPageResponse;
 import com.raisetimeline.dto.UserResponse;
@@ -11,6 +10,7 @@ import com.raisetimeline.exception.BadRequestException;
 import com.raisetimeline.exception.NotFoundException;
 import com.raisetimeline.exception.UnauthenticatedException;
 import com.raisetimeline.mapper.PostMapper;
+import com.raisetimeline.mapper.UploadMapper;
 import com.raisetimeline.mapper.UserMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,10 +34,17 @@ public class UserService {
 
   private final UserMapper userMapper;
   private final PostMapper postMapper;
+  private final UploadMapper uploadMapper;
+  private final ImageStorage imageStorage;
+  private final PostResponseAssembler postAssembler;
 
-  public UserService(UserMapper userMapper, PostMapper postMapper) {
+  public UserService(UserMapper userMapper, PostMapper postMapper, UploadMapper uploadMapper,
+      ImageStorage imageStorage, PostResponseAssembler postAssembler) {
     this.userMapper = userMapper;
     this.postMapper = postMapper;
+    this.uploadMapper = uploadMapper;
+    this.imageStorage = imageStorage;
+    this.postAssembler = postAssembler;
   }
 
   /**
@@ -48,7 +55,7 @@ public class UserService {
   @Transactional(readOnly = true)
   public UserResponse getProfile(long viewerId, String handle) {
     return userMapper.findProfileByHandle(handle, viewerId)
-        .map(UserResponse::from)
+        .map(this::toResponse)
         .orElseThrow(NotFoundException::user);
   }
 
@@ -74,7 +81,7 @@ public class UserService {
     List<PostWithAuthor> page = hasNext ? rows.subList(0, PAGE_SIZE) : rows;
     String nextCursor = hasNext ? PostCursor.of(page.getLast()).encode() : null;
     // 新着件数の確認はタイムラインだけなので newestCursor は返さない
-    return new PostPageResponse(page.stream().map(PostResponse::from).toList(), nextCursor, null);
+    return new PostPageResponse(postAssembler.toResponses(page), nextCursor, null);
   }
 
   /**
@@ -106,8 +113,8 @@ public class UserService {
   /**
    * 自分のプロフィールを更新する（F04）. 対象は常にログイン中のユーザー自身.
    *
-   * <p>アイコン画像（avatarKey）は画像アップロード（F12）が未実装で、アップロード済みのキーが存在しないため、
-   * 指定はすべて不正として扱う. F12 の実装時に「自分がアップロードしたキーか」の確認と古いアイコンの削除に置き換える.
+   * <p>アイコン（avatarKey）は、自分が POST /images（purpose=avatar）でアップロードした画像だけを指定できる（F12）.
+   * アイコンを変更・既定に戻したら、古いアイコンはコミット後に S3 から削除する.
    *
    * @throws BadRequestException 入力の検証エラー
    */
@@ -127,17 +134,31 @@ public class UserService {
       throw BadRequestException.field(
           "bio", "自己紹介は" + MAX_BIO_LENGTH + "文字以内で入力してください");
     }
-    if (request.avatarKey() != null) {
+    String avatarKey = request.avatarKey();
+    boolean removeAvatar = request.shouldRemoveAvatar();
+    if (avatarKey != null
+        && (removeAvatar || !uploadMapper.existsAvatar(userId, avatarKey))) {
       throw BadRequestException.field("avatarKey", "画像が不正です");
     }
 
+    // 同時に更新されても古いアイコンを確実に消せるよう、行をロックしてから読む
+    String oldAvatarKey = userMapper.findAvatarKeyForUpdate(userId);
     int updated = userMapper.updateProfile(
-        userId, displayName, bio.isEmpty() ? null : bio, request.shouldRemoveAvatar());
+        userId, displayName, bio.isEmpty() ? null : bio, avatarKey, removeAvatar);
     if (updated == 0) {
       // トークンは有効だがユーザーが削除されている
       throw new UnauthenticatedException();
     }
-    return UserResponse.from(userMapper.findProfileById(userId, userId).orElseThrow());
+    boolean avatarReplaced = removeAvatar || (avatarKey != null && !avatarKey.equals(oldAvatarKey));
+    if (oldAvatarKey != null && avatarReplaced) {
+      uploadMapper.deleteByKeys(List.of(oldAvatarKey));
+      imageStorage.deleteAfterCommit(List.of(oldAvatarKey));
+    }
+    return toResponse(userMapper.findProfileById(userId, userId).orElseThrow());
+  }
+
+  private UserResponse toResponse(UserProfile user) {
+    return UserResponse.from(user, imageStorage.presignedUrl(user.getAvatarKey()));
   }
 
   private long requireUserId(String handle) {
@@ -155,7 +176,7 @@ public class UserService {
   }
 
   /** フォロー一覧の 1 ページ. カーソルは (フォロー日時, ユーザー id). */
-  private static UserPageResponse toPage(String cursor, FollowQuery query) {
+  private UserPageResponse toPage(String cursor, FollowQuery query) {
     PostCursor after = cursor == null ? null : PostCursor.decode(cursor);
     List<UserProfile> rows = query.find(
         after == null ? null : after.createdAt(),
@@ -169,6 +190,6 @@ public class UserService {
       UserProfile last = page.getLast();
       nextCursor = new PostCursor(last.getFollowedAt(), last.getId()).encode();
     }
-    return new UserPageResponse(page.stream().map(UserResponse::from).toList(), nextCursor);
+    return new UserPageResponse(page.stream().map(this::toResponse).toList(), nextCursor);
   }
 }

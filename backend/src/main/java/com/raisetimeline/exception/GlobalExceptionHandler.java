@@ -8,6 +8,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -91,10 +93,29 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of("NOT_FOUND", "見つかりません"));
   }
 
+  /** 画像アップロードのエラー（F12）. 状態コードは種類ごとに異なる（400・413・415・500）. */
+  @ExceptionHandler(ImageException.class)
+  public ResponseEntity<ErrorResponse> handleImage(ImageException e) {
+    if (e.getCause() != null) {
+      log.error("Image upload failed", e);
+    }
+    return ResponseEntity.status(e.getStatus()).body(ErrorResponse.of(e.getCode(), e.getMessage()));
+  }
+
+  /** multipart の上限（spring.servlet.multipart.*）を超えた画像. */
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+    return handleImage(ImageException.tooLarge());
+  }
+
+  /** 画像アップロード（multipart 限定）以外の更新系 API は JSON 限定. */
   @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
   public ResponseEntity<ErrorResponse> handleMediaType(HttpMediaTypeNotSupportedException e) {
+    String message = e.getSupportedMediaTypes().contains(MediaType.MULTIPART_FORM_DATA)
+        ? "multipart/form-data で送信してください"
+        : "JSON で送信してください";
     return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
-        .body(ErrorResponse.of("UNSUPPORTED_MEDIA_TYPE", "JSON で送信してください"));
+        .body(ErrorResponse.of("UNSUPPORTED_MEDIA_TYPE", message));
   }
 
   @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

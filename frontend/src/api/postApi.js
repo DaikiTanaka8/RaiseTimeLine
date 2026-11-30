@@ -18,8 +18,11 @@ export const countNewPosts = (tab, since, signal) =>
     .get('/posts/new-count', { params: { tab, ...(since ? { since } : {}) }, signal })
     .then((r) => r.data.count)
 
-/** 投稿作成（F05）. 画像（imageKeys）は F12 で対応する. */
-export const createPost = ({ body }) => api.post('/posts', { body }).then((r) => r.data)
+/**
+ * 投稿作成（F05）. imageKeys は POST /images（purpose=post）で受け取ったキー（0〜4 件. 配列の順が表示順）.
+ */
+export const createPost = ({ body, imageKeys = [] }) =>
+  api.post('/posts', { body, imageKeys }).then((r) => r.data)
 
 /** 投稿詳細（F08）. 存在しなければ 404. */
 export const fetchPost = (id, signal) => api.get(`/posts/${id}`, { signal }).then((r) => r.data)
@@ -36,5 +39,5 @@ export const unlikePost = (id) => api.delete(`/posts/${id}/like`).then((r) => r.
 /** 投稿編集（F06。本人のみ・本文のみ）. 更新後の投稿を返す. */
 export const updatePost = (id, body) => api.put(`/posts/${id}`, { body }).then((r) => r.data)
 
-/** 投稿削除（F06。本人のみ）. コメント・いいねも削除される. */
+/** 投稿削除（F06。本人のみ）. 画像・コメント・いいねも削除される. */
 export const deletePost = (id) => api.delete(`/posts/${id}`)

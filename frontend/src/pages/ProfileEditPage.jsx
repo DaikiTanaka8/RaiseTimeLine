@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { statusOf, toFormErrors } from '../api/errors.js'
+import { checkImageFile, IMAGE_ACCEPT, uploadErrorMessage, uploadImage } from '../api/imageApi.js'
 import { updateMe } from '../api/userApi.js'
 import { useAuth } from '../auth/useAuth.js'
 import Avatar from '../components/Avatar.jsx'
@@ -27,8 +28,11 @@ function validate(values) {
 
 /**
  * S06 プロフィール編集（F04）. 対象は常にログイン中の自分. handle は表示のみで変更できない.
- * 保存するとナビの表示名も更新し、プロフィール（S05）へ戻る.
- * アイコン画像の変更は画像アップロード（F12）の実装時に追加する.
+ * 保存するとナビの表示名・アイコンも更新し、プロフィール（S05）へ戻る.
+ *
+ * アイコン画像（F12）は選んだ時点で POST /images（purpose=avatar）にアップロードしてプレビューし、
+ * 保存したときに初めてプロフィールに反映する（古いアイコンはサーバーが削除する）.
+ * 保存せずに戻った画像はどこにも使われないので、翌日以降の定期処理で削除される.
  */
 export default function ProfileEditPage() {
   const { user, updateUser } = useAuth()
@@ -37,7 +41,36 @@ export default function ProfileEditPage() {
   const [values, setValues] = useState({ displayName: user.displayName, bio: user.bio ?? '' })
   const [errors, setErrors] = useState({ fields: {}, message: '' })
   const [submitting, setSubmitting] = useState(false)
+  // url: プレビューする画像（null なら既定アイコン）. key: 新しくアップロードした画像. removed: 既定に戻す
+  const [avatar, setAvatar] = useState({ url: user.avatarUrl, key: null, removed: false })
+  const [uploading, setUploading] = useState(false)
+  const [avatarError, setAvatarError] = useState('')
+  const fileInputRef = useRef(null)
   const back = profilePath(user.handle)
+
+  const handleAvatarFile = async (e) => {
+    const file = e.target.files?.[0]
+    // 同じファイルをもう一度選べるように空にする
+    e.target.value = ''
+    if (!file) return
+    const message = checkImageFile(file)
+    setAvatarError(message)
+    if (message) return
+    setUploading(true)
+    try {
+      const { imageKey, url } = await uploadImage(file, 'avatar')
+      setAvatar({ url, key: imageKey, removed: false })
+    } catch (error) {
+      if (statusOf(error) !== 401) setAvatarError(uploadErrorMessage(error))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const resetAvatar = () => {
+    setAvatarError('')
+    setAvatar({ url: null, key: null, removed: true })
+  }
 
   const handleChange = (e) => setValues({ ...values, [e.target.name]: e.target.value })
 
@@ -51,7 +84,11 @@ export default function ProfileEditPage() {
     setErrors({ fields: {}, message: '' })
     setSubmitting(true)
     try {
-      const updated = await updateMe(values)
+      const updated = await updateMe({
+        ...values,
+        avatarKey: avatar.key ?? undefined,
+        removeAvatar: avatar.removed,
+      })
       updateUser({ displayName: updated.displayName, bio: updated.bio, avatarUrl: updated.avatarUrl })
       showToast('プロフィールを保存しました')
       navigate(back)
@@ -71,10 +108,48 @@ export default function ProfileEditPage() {
           <div className="avatar-edit">
             {/* 既定アイコンは表示名の頭文字なので、入力中の表示名で表示する */}
             <Avatar
-              user={{ ...user, displayName: cleanText(values.displayName) || user.displayName }}
+              user={{
+                ...user,
+                displayName: cleanText(values.displayName) || user.displayName,
+                avatarUrl: avatar.url,
+              }}
               size="xl"
             />
-            <p className="field-hint">アイコン画像の変更は今後対応予定です</p>
+            <div className="avatar-edit-actions">
+              <div className="avatar-edit-buttons">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading || submitting}
+                >
+                  {uploading ? 'アップロード中…' : '画像を選択'}
+                </button>
+                {avatar.url && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={resetAvatar}
+                    disabled={uploading || submitting}
+                  >
+                    既定のアイコンに戻す
+                  </button>
+                )}
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={IMAGE_ACCEPT}
+                hidden
+                onChange={handleAvatarFile}
+              />
+              <p className="field-hint">jpeg・png・gif・webp、5MB 以下。正方形に切り抜いて表示します</p>
+              {(avatarError || errors.fields.avatarKey) && (
+                <p className="field-error" role="alert">
+                  {avatarError || errors.fields.avatarKey}
+                </p>
+              )}
+            </div>
           </div>
         </div>
         <FormField
@@ -115,7 +190,7 @@ export default function ProfileEditPage() {
           <Link className="btn btn-ghost" to={back}>
             キャンセル
           </Link>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" className="btn btn-primary" disabled={submitting || uploading}>
             {submitting ? '保存中…' : '保存'}
           </button>
         </div>

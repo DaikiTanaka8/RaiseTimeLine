@@ -7,7 +7,9 @@ import com.raisetimeline.dto.SignupRequest;
 import com.raisetimeline.security.AuthCookieService;
 import com.raisetimeline.security.AuthUser;
 import com.raisetimeline.security.JwtService;
+import com.raisetimeline.entity.User;
 import com.raisetimeline.service.AuthService;
+import com.raisetimeline.service.ImageStorage;
 import com.raisetimeline.service.LoginResult;
 import com.raisetimeline.service.RefreshTokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,17 +38,20 @@ public class AuthController {
   private final JwtService jwtService;
   private final RefreshTokenService refreshTokenService;
   private final AuthCookieService authCookieService;
+  private final ImageStorage imageStorage;
 
   /** コンストラクタ. */
   public AuthController(
       AuthService authService,
       JwtService jwtService,
       RefreshTokenService refreshTokenService,
-      AuthCookieService authCookieService) {
+      AuthCookieService authCookieService,
+      ImageStorage imageStorage) {
     this.authService = authService;
     this.jwtService = jwtService;
     this.refreshTokenService = refreshTokenService;
     this.authCookieService = authCookieService;
+    this.imageStorage = imageStorage;
   }
 
   /** 新規登録. 成功したらそのままログイン状態にする. */
@@ -96,13 +101,17 @@ public class AuthController {
   /** ログイン中の自分の情報. */
   @GetMapping("/me")
   public MeResponse me(@AuthenticationPrincipal AuthUser authUser) {
-    return MeResponse.from(authService.getCurrentUser(authUser.id()));
+    return toMe(authService.getCurrentUser(authUser.id()));
   }
 
   private ResponseEntity<MeResponse> loginResponse(
       ResponseEntity.BodyBuilder builder, LoginResult result) {
     return withLoginCookies(builder, result.user().getId(), result.refreshToken())
-        .body(MeResponse.from(result.user()));
+        .body(toMe(result.user()));
+  }
+
+  private MeResponse toMe(User user) {
+    return MeResponse.from(user, imageStorage.presignedUrl(user.getAvatarKey()));
   }
 
   private ResponseEntity.BodyBuilder withLoginCookies(

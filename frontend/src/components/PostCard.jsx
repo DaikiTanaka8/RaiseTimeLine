@@ -12,6 +12,7 @@ import { CommentIcon } from './Icons.jsx'
 import InlineEditor from './InlineEditor.jsx'
 import LikeButton from './LikeButton.jsx'
 import OwnerMenu from './OwnerMenu.jsx'
+import PostImages from './PostImages.jsx'
 
 const MAX_LENGTH = 280
 
@@ -23,8 +24,8 @@ const MAX_LENGTH = 280
  * - mode="detail": 投稿詳細. 本文を大きく、日時を秒まで表示する（F08）
  *
  * アイコン・表示名を押すと投稿者のプロフィール（S05）へ移る.
- * 自分の投稿にだけ [⋯]（編集／削除. F06）を表示する. 編集できるのは本文のみで、その場で編集する.
- * 画像（F12）は実装時に追加する.
+ * 自分の投稿にだけ [⋯]（編集／削除. F06）を表示する. 編集できるのは本文のみで、その場で編集する
+ * （画像付きの投稿は本文を空にできる）. 画像（F12）は本文の下に表示し、押すと拡大する.
  *
  * @param onChange いいねの結果（{ likeCount, likedByMe }）や編集後の投稿を反映する
  * @param onGone 投稿が削除されていた（404）ときに呼ぶ
@@ -126,6 +127,7 @@ export default function PostCard({ post, mode = 'list', onChange, onGone, onDele
           <InlineEditor
             initial={post.body}
             max={MAX_LENGTH}
+            allowEmpty={post.images.length > 0}
             onSave={save}
             onCancel={() => setEditing(false)}
           />
@@ -133,6 +135,7 @@ export default function PostCard({ post, mode = 'list', onChange, onGone, onDele
           // 本文は React がエスケープするのでそのまま表示する（改行は CSS で保持）
           post.body && <div className="post-body">{post.body}</div>
         )}
+        <PostImages images={post.images} />
         {detail && (
           <div className="post-meta">
             <time dateTime={post.createdAt}>{formatAbsolute(post.createdAt, true)}</time>
@@ -156,7 +159,7 @@ export default function PostCard({ post, mode = 'list', onChange, onGone, onDele
       </div>
       {confirming && (
         <ConfirmDialog
-          message="この投稿を削除しますか？コメントといいねも削除されます"
+          message="この投稿を削除しますか？画像・コメント・いいねも削除されます"
           okLabel="削除する"
           onOk={remove}
           onCancel={() => setConfirming(false)}

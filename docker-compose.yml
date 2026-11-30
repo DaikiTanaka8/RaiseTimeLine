@@ -1,4 +1,4 @@
-# ローカル開発用の PostgreSQL。接続情報はリポジトリ直下の .env から読む（.env.example をコピーして作成）
+# ローカル開発用の PostgreSQL と S3 互換サーバー（S3Mock）。接続情報はリポジトリ直下の .env から読む（.env.example をコピーして作成）
 services:
   db:
     image: postgres:17
@@ -13,5 +13,21 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # 画像の保存先（本番は S3）。バケットは起動時に作成する
+  s3:
+    image: adobe/s3mock:5.2.3
+    container_name: raisetimeline-s3
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${S3_BUCKET}
+      COM_ADOBE_TESTING_S3MOCK_STORE_REGION: ${AWS_REGION:-ap-northeast-1}
+      # コンテナを作り直しても画像を残す
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    ports:
+      - "9090:9090"
+    volumes:
+      - s3_data:/s3mockroot
+
 volumes:
   postgres_data:
+  s3_data:

@@ -2,6 +2,7 @@ package com.raisetimeline.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -100,16 +101,62 @@ class PostControllerTest extends IntegrationTestBase {
   }
 
   @Test
-  void アップロードしていない画像キーは400で5枚以上は枚数エラー() throws Exception {
-    createPost(alice, "{\"body\":\"画像つき\",\"imageKeys\":[\"posts/2026/11/x.jpg\"]}")
+  void 本文なしで画像だけの投稿ができ画像は指定した順に署名付きURLで返る() throws Exception {
+    List<String> keys = List.of(
+        uploadImage(alice, "post"), uploadImage(alice, "post"),
+        uploadImage(alice, "post"), uploadImage(alice, "post"));
+    createPost(alice, "{\"imageKeys\":" + jsonArray(keys) + "}")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.body").value(""))
+        .andExpect(jsonPath("$.images", hasSize(4)))
+        .andExpect(jsonPath("$.images[*].sortOrder", contains(0, 1, 2, 3)))
+        .andExpect(jsonPath("$.images[0].url", containsString(keys.get(0))))
+        .andExpect(jsonPath("$.images[3].url", containsString(keys.get(3))))
+        .andExpect(jsonPath("$.images[0].url", containsString("X-Amz-Signature=")))
+        .andExpect(jsonPath("$.images[0].url", containsString("X-Amz-Expires=3600")));
+
+    assertThat(jdbcTemplate.queryForList(
+        "SELECT image_key FROM post_images ORDER BY sort_order", String.class))
+        .containsExactlyElementsOf(keys);
+  }
+
+  @Test
+  void 画像が5枚以上は枚数エラーで重複は400() throws Exception {
+    List<String> five = new ArrayList<>();
+    for (int i = 0; i < 5; i++) {
+      five.add(uploadImage(alice, "post"));
+    }
+    createPost(alice, "{\"imageKeys\":" + jsonArray(five) + "}")
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.fieldErrors[0].field").value("imageKeys"))
-        .andExpect(jsonPath("$.fieldErrors[0].message").value("画像が不正です"));
-
-    createPost(alice, "{\"imageKeys\":[\"a\",\"b\",\"c\",\"d\",\"e\"]}")
-        .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.fieldErrors[0].message").value("画像は4枚までです"));
+
+    String key = five.getFirst();
+    createPost(alice, "{\"imageKeys\":" + jsonArray(List.of(key, key)) + "}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("画像が不正です"));
     assertThat(countPosts()).isZero();
+  }
+
+  @Test
+  void 他人やアイコン用や存在しないや使用済みの画像キーは400で投稿されない() throws Exception {
+    String bobsImage = uploadImage(bob, "post");
+    String avatar = uploadImage(alice, "avatar");
+    String used = uploadImage(alice, "post");
+    createPost(alice, "{\"imageKeys\":" + jsonArray(List.of(used)) + "}")
+        .andExpect(status().isCreated());
+
+    String mine = uploadImage(alice, "post");
+    for (String invalid : List.of(bobsImage, avatar, "posts/2026/11/none.png", used)) {
+      createPost(alice, "{\"body\":\"画像つき\",\"imageKeys\":"
+          + jsonArray(List.of(mine, invalid)) + "}")
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.fieldErrors[0].field").value("imageKeys"))
+          .andExpect(jsonPath("$.fieldErrors[0].message").value("画像が不正です"));
+    }
+    assertThat(countPosts()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM post_images", Integer.class)).isEqualTo(1);
   }
 
   @Test
@@ -356,6 +403,20 @@ class PostControllerTest extends IntegrationTestBase {
   }
 
   @Test
+  void 画像付きの投稿は本文を空に編集できる() throws Exception {
+    String key = uploadImage(alice, "post");
+    long postId = JsonPath.parse(createPost(alice,
+            "{\"body\":\"元\",\"imageKeys\":" + jsonArray(List.of(key)) + "}")
+        .andReturn().getResponse().getContentAsString()).read("$.id", Long.class);
+
+    updatePost(alice, postId, "{\"body\":\"\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.body").value(""))
+        .andExpect(jsonPath("$.edited").value(true))
+        .andExpect(jsonPath("$.images", hasSize(1)));
+  }
+
+  @Test
   void 他人の投稿はAPIで直接編集削除しても403で変わらない() throws Exception {
     long postId = insertPost(alice, "アリスの投稿", BASE);
 
@@ -406,6 +467,42 @@ class PostControllerTest extends IntegrationTestBase {
   }
 
   @Test
+  void 画像付きの投稿を削除するとS3とアップロードの記録からも画像が消える() throws Exception {
+    List<String> keys = List.of(uploadImage(alice, "post"), uploadImage(alice, "post"));
+    long postId = JsonPath.parse(createPost(alice, "{\"imageKeys\":" + jsonArray(keys) + "}")
+        .andReturn().getResponse().getContentAsString()).read("$.id", Long.class);
+    String otherKey = uploadImage(alice, "post");
+    createPost(alice, "{\"imageKeys\":" + jsonArray(List.of(otherKey)) + "}");
+    assertThat(keys).allMatch(this::existsInS3);
+
+    deletePost(alice, postId).andExpect(status().isNoContent());
+
+    assertThat(keys).noneMatch(this::existsInS3);
+    assertThat(jdbcTemplate.queryForList("SELECT image_key FROM uploads", String.class))
+        .containsExactly(otherKey);
+    assertThat(jdbcTemplate.queryForList("SELECT image_key FROM post_images", String.class))
+        .containsExactly(otherKey);
+    assertThat(existsInS3(otherKey)).isTrue();
+  }
+
+  @Test
+  void タイムラインは投稿ごとの画像と投稿者のアイコンを返す() throws Exception {
+    String avatar = uploadImage(bob, "avatar");
+    jdbcTemplate.update("UPDATE users SET avatar_key = ? WHERE id = ?", avatar, bob);
+    String key = uploadImage(bob, "post");
+    createPost(bob, "{\"imageKeys\":" + jsonArray(List.of(key)) + "}");
+    insertPost(alice, "画像なし", LocalDateTime.of(2000, 1, 1, 0, 0));
+
+    timeline(alice, "all", null)
+        .andExpect(jsonPath("$.items", hasSize(2)))
+        .andExpect(jsonPath("$.items[0].images", hasSize(1)))
+        .andExpect(jsonPath("$.items[0].images[0].url", containsString(key)))
+        .andExpect(jsonPath("$.items[0].author.avatarUrl", containsString(avatar)))
+        .andExpect(jsonPath("$.items[1].images", hasSize(0)))
+        .andExpect(jsonPath("$.items[1].author.avatarUrl").value(nullValue()));
+  }
+
+  @Test
   void 存在しないか削除済みの投稿の編集削除は404() throws Exception {
     long postId = insertPost(alice, "本文", BASE);
     deletePost(alice, postId).andExpect(status().isNoContent());
@@ -448,6 +545,10 @@ class PostControllerTest extends IntegrationTestBase {
   private void follow(long follower, long followee) {
     jdbcTemplate.update(
         "INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", follower, followee);
+  }
+
+  private static String jsonArray(List<String> values) {
+    return values.stream().map(v -> "\"" + v + "\"").toList().toString().replace(" ", "");
   }
 
   private int countPosts() {

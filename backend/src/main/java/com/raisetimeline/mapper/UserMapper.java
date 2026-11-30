@@ -62,15 +62,20 @@ public interface UserMapper {
       @Param("cursorUserId") Long cursorUserId,
       @Param("limit") int limit);
 
+  /** 現在のアイコンのキー（未設定・ユーザーなしは null）. 更新が終わるまで行をロックする. */
+  String findAvatarKeyForUpdate(long id);
+
   /**
-   * 表示名・自己紹介を更新する（F04）. updated_at も更新する.
+   * 表示名・自己紹介・アイコンを更新する（F04）. updated_at も更新する.
    *
    * @param bio 未設定は null
+   * @param avatarKey 新しいアイコンのキー. null ならアイコンを変更しない
    * @param removeAvatar true ならアイコンを既定に戻す（avatar_key を NULL にする）
    */
   int updateProfile(
       @Param("id") long id,
       @Param("displayName") String displayName,
       @Param("bio") String bio,
+      @Param("avatarKey") String avatarKey,
       @Param("removeAvatar") boolean removeAvatar);
 }
