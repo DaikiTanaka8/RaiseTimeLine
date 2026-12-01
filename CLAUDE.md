@@ -25,12 +25,14 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 | `docs/画面設計.md` | 画面 S01〜S09・遷移図 |
 | `docs/DB設計.md` | ER 図・カラム定義・制約・インデックス |
 | `docs/API設計.md` | REST API 一覧 |
+| `docs/api/openapi.yaml` | 実装から自動生成した API 仕様（参照資料。正は `API設計.md`。`mvn test` で再生成し、手で編集しない） |
 | `docs/技術スタック.md` | 使用技術・バージョン |
 | `docs/インフラ構成.md` | AWS 構成図・セキュリティグループ・未決事項 |
 
 ### ドキュメントの更新ルール
 
 - 機能・画面・API・テーブルを変更したら、関連ドキュメントを**同じ PR で**更新する（特に `機能一覧.md` の対応表）
+- API を変更したら `cd backend && mvn test` で `docs/api/openapi.yaml` を再生成し、同じ PR でコミットする
 - ID 体系: 機能 `F`、画面 `S`、ユースケース `UC`、業務ルール `R`。番号は再利用しない
 - 改訂したら `要件定義書.md` の改訂履歴に追記する
 - ファイル名は日本語、章番号付き、表中心（TaskManagement と同じ書き方）
@@ -90,6 +92,8 @@ mvn test                     # 全テスト実行（Testcontainers で PostgreSQ
 mvn test -Dtest=ClassName    # 特定のテストクラスのみ実行
 mvn clean package            # JAR ビルド
 ```
+
+API 仕様書（Swagger）: 起動中は `http://localhost:8080/swagger-ui.html` で確認・試し打ちできる（`/api/auth/login` を実行すると以降は Cookie が自動で送られる）。説明文はコントローラー・DTO の Javadoc から作るので、API を変えたら Javadoc・`@Tag`・`@ApiErrorResponse` も合わせて直す。書き方は `docs/API設計.md` 4 章
 
 ## フロントエンドのコマンド
 
