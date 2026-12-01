@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * プロフィール表示（F03）・プロフィール編集（F04）・フォロー／フォロワー一覧（F14）.
+ * プロフィール表示（F03）・プロフィール編集（F04）・フォロー／フォロワー一覧（F14）・ユーザー検索（F15）.
  *
  * <p>応答にメールアドレスは含めない（自分自身のプロフィールでも同じ. 自分の email は GET /auth/me のみ）.
  */
@@ -31,6 +31,8 @@ public class UserService {
   static final int MAX_BIO_LENGTH = 160;
   /** 1 ページの件数（R14）. */
   static final int PAGE_SIZE = 20;
+  /** 検索語の最大文字数（F15）. */
+  static final int MAX_SEARCH_LENGTH = 50;
 
   private final UserMapper userMapper;
   private final PostMapper postMapper;
@@ -111,6 +113,39 @@ public class UserService {
   }
 
   /**
+   * ユーザー検索（F15）. handle・表示名の部分一致（大文字小文字を区別しない）で、自分自身は含めない.
+   * 並びは handle の完全一致 → 前方一致 → その他、同順位は登録日時の新しい順.
+   * 検索語が空なら「新しく参加したユーザー」（登録日時の新しい順）.
+   *
+   * @param q 検索語. 前後の空白と先頭の {@code @} を除く. null は空と同じ
+   * @throws BadRequestException 検索語が 50 文字を超える、または cursor が正しくない
+   */
+  @Transactional(readOnly = true)
+  public UserPageResponse search(long viewerId, String q, String cursor) {
+    String term = normalizeSearchTerm(q);
+    if (codePoints(term) > MAX_SEARCH_LENGTH) {
+      throw BadRequestException.field("q", MAX_SEARCH_LENGTH + "文字以内で入力してください");
+    }
+    UserSearchCursor after = cursor == null ? null : UserSearchCursor.decode(cursor);
+    String escaped = escapeLike(term);
+    // 1 件多く取得して、次のページがあるかを判定する
+    List<UserProfile> rows = userMapper.search(
+        viewerId,
+        term.isEmpty() ? null : term,
+        "%" + escaped + "%",
+        escaped + "%",
+        after == null ? null : after.rank(),
+        after == null ? null : after.createdAt(),
+        after == null ? null : after.id(),
+        PAGE_SIZE + 1);
+
+    boolean hasNext = rows.size() > PAGE_SIZE;
+    List<UserProfile> page = hasNext ? rows.subList(0, PAGE_SIZE) : rows;
+    String nextCursor = hasNext ? UserSearchCursor.of(page.getLast()).encode() : null;
+    return new UserPageResponse(page.stream().map(this::toResponse).toList(), nextCursor);
+  }
+
+  /**
    * 自分のプロフィールを更新する（F04）. 対象は常にログイン中のユーザー自身.
    *
    * <p>アイコン（avatarKey）は、自分が POST /images（purpose=avatar）でアップロードした画像だけを指定できる（F12）.
@@ -167,6 +202,17 @@ public class UserService {
 
   private static int codePoints(String s) {
     return s.codePointCount(0, s.length());
+  }
+
+  /** 検索語の正規化: 前後の空白を除き、先頭の @ を 1 つ取り除く（@tanaka と tanaka は同じ）. */
+  static String normalizeSearchTerm(String q) {
+    String term = q == null ? "" : q.strip();
+    return term.startsWith("@") ? term.substring(1).strip() : term;
+  }
+
+  /** LIKE のワイルドカード（% _）とエスケープ文字（\）をリテラルとして扱うためにエスケープする. */
+  static String escapeLike(String s) {
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   /** フォロー一覧の取得処理（カーソル位置と件数を受け取る）. */

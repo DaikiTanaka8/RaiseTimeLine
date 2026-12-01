@@ -3,12 +3,15 @@ package com.raisetimeline.service;
 import com.raisetimeline.dto.LoginRequest;
 import com.raisetimeline.dto.SignupRequest;
 import com.raisetimeline.entity.User;
+import com.raisetimeline.exception.BadRequestException;
 import com.raisetimeline.exception.ConflictException;
 import com.raisetimeline.exception.InvalidCredentialsException;
 import com.raisetimeline.exception.UnauthenticatedException;
 import com.raisetimeline.mapper.UserMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,6 +28,11 @@ public class AuthService {
 
   /** BCrypt が扱える最大のバイト数. */
   private static final int BCRYPT_MAX_BYTES = 72;
+  /**
+   * 登録できない handle（小文字）. API のパス（GET /users/search・/users/me）と重なるため.
+   * 大文字小文字を区別せずに比較する.
+   */
+  static final Set<String> RESERVED_HANDLES = Set.of("search", "me");
 
   private final UserMapper userMapper;
   private final PasswordEncoder passwordEncoder;
@@ -46,10 +54,14 @@ public class AuthService {
   /**
    * 新規登録する. 重複は事前に確認し、同時登録で INSERT が UNIQUE 制約に違反した場合も 409 にする.
    *
+   * @throws BadRequestException handle が予約語
    * @throws ConflictException メールアドレスまたは handle が使用済み
    */
   @Transactional
   public LoginResult signup(SignupRequest request) {
+    if (RESERVED_HANDLES.contains(request.handle().toLowerCase(Locale.ROOT))) {
+      throw BadRequestException.field("handle", "このIDは使用できません");
+    }
     ConflictException conflict = ConflictException.ofDuplicates(
         userMapper.existsByEmail(request.email()),
         userMapper.existsByHandleIgnoreCase(request.handle()));
