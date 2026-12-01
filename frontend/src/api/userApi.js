@@ -31,6 +31,15 @@ export const fetchFollowers = (handle, cursor, signal) =>
     .then((r) => r.data)
 
 /**
+ * ユーザー検索（F15. 完全一致 → 前方一致 → その他の順に 20 件）. 自分は含まない.
+ * @param q 検索語（前後の空白・先頭の @ は除いて渡す）. 空なら新しく参加したユーザー
+ */
+export const searchUsers = (q, cursor, signal) =>
+  api
+    .get('/users/search', { params: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) }, signal })
+    .then((r) => r.data)
+
+/**
  * 自分のプロフィールを更新する（F04）.
  *
  * @param avatarKey POST /images（purpose=avatar）で受け取ったキー. 省略（undefined）ならアイコンを変えない

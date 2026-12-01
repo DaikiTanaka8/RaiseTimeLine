@@ -3,11 +3,10 @@ import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import { profilePath } from '../utils/user.js'
 import Avatar from './Avatar.jsx'
-import { HomeIcon, LogoutIcon, UserIcon } from './Icons.jsx'
+import { HomeIcon, LogoutIcon, SearchIcon, UserIcon } from './Icons.jsx'
 
 /**
  * ログイン後の画面の共通レイアウト（左のナビゲーション＋中央のメイン）.
- * 「ユーザーを探す」は S08 の実装時にナビへ追加する.
  */
 export default function AppLayout() {
   const { user, logout } = useAuth()
@@ -39,6 +38,10 @@ export default function AppLayout() {
           <NavLink to="/" end aria-label="ホーム">
             <HomeIcon />
             <span>ホーム</span>
+          </NavLink>
+          <NavLink to="/search" aria-label="ユーザーを探す">
+            <SearchIcon />
+            <span>ユーザーを探す</span>
           </NavLink>
           <NavLink
             to={myProfile}

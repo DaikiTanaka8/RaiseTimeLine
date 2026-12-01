@@ -1,4 +1,5 @@
 import { useCallback, useImperativeHandle, useState } from 'react'
+import { Link } from 'react-router'
 import { fetchTimeline } from '../api/postApi.js'
 import { useCursorList } from '../hooks/useCursorList.js'
 import { useNewPostsCount } from '../hooks/useNewPostsCount.js'
@@ -68,6 +69,13 @@ export default function Timeline({ tab, onReload, ref }) {
         onLoadMore={loadMore}
         onRetry={retry}
         emptyMessage={tab === 'all' ? 'まだ投稿がありません' : 'ユーザーを探してフォローしてみましょう'}
+        emptyAction={
+          tab === 'following' && (
+            <Link className="btn btn-primary" to="/search">
+              ユーザーを探す
+            </Link>
+          )
+        }
       />
     </div>
   )
