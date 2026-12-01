@@ -132,3 +132,38 @@
 - **画像のアップロードは 2 段階**: ① `POST /images` で S3 に保存してキーを受け取る → ② `POST /posts` の `imageKeys` に指定。紐づけられなかった画像（途中でやめた投稿）は、アップロードから 24 時間後以降の定期処理で S3 と DB から削除する（F12）。
 - 画像 URL は有効期限 1 時間の署名付き URL。表示のたびに API が生成する。期限切れの場合は投稿・ユーザーを取得し直すと新しい URL が返る。
 - 他人のリソースへの更新・削除は 403、存在しない（または削除済み）リソースは 404。
+
+---
+
+## 4. 自動生成の API リファレンス（Swagger）
+
+実装（コントローラー・DTO）から OpenAPI 仕様を自動生成する。**仕様の正はこの文書**で、自動生成物は「実装がこの文書どおりか」を確かめるための参照資料として使う。食い違いを見つけたら、先にこの文書を直してから実装を合わせる。
+
+| 項目 | 内容 |
+|------|------|
+| 生成ツール | springdoc-openapi（Swagger UI 同梱）。説明文はコントローラー・DTO の Javadoc から自動で取り込む（therapi-runtime-javadoc） |
+| Swagger UI | 開発時 `http://localhost:8080/swagger-ui.html`（バックエンドに直接アクセスする。Vite の 5173 ではない） |
+| 仕様（JSON / YAML） | `http://localhost:8080/v3/api-docs`（`.yaml` を付けると YAML） |
+| リポジトリ内の生成物 | `docs/api/openapi.yaml`。**手で編集しない** |
+| 再生成 | `cd backend && mvn test`（`OpenApiDocumentTest` が書き出す）。API を変えたら再生成したファイルも同じ PR でコミットする |
+| テストでの確認 | API 一覧（本書 2 章）と一致すること、ログイン不要の 4 API 以外は Cookie 認証が必要なこと、閲覧数・リポストの項目や API がないこと、`email` を含む応答は `MeResponse`（`GET /auth/me` など自分自身の情報）だけであること |
+| 本番 | 環境変数 `API_DOCS_ENABLED=false` で無効にする（`/v3/api-docs`・`/swagger-ui` は 404） |
+
+### Swagger UI での試し打ち
+
+| 手順 | 内容 |
+|------|------|
+| 1. ログイン | 「認証」の `POST /api/auth/signup` または `POST /api/auth/login` を Try it out で実行する。HttpOnly Cookie が発行され、以降のリクエストにはブラウザが自動で付ける（[Authorize] の入力は不要） |
+| 2. ボディを使わない API | いいね・フォロー・再発行・ログアウトは、あらかじめ入っている空の `{}` のまま実行する（JSON 限定。ボディなしだと 415） |
+| 3. 画像アップロード | `X-Requested-With` に `XMLHttpRequest` を入力する（ないと 403）。`purpose` は `post` または `avatar` |
+| 4. 期限切れ | 15 分たつと 401 になるので `POST /api/auth/refresh` を実行する |
+
+### 実装側での書き方
+
+| 書くもの | 方法 |
+|---------|------|
+| API・項目の説明 | コントローラーのメソッド・DTO の Javadoc に書く（1 文目が summary になる）。パラメータは `@param` |
+| グループ | コントローラーに `@Tag(name = OpenApiConfig.TAG_POST)` など |
+| ログイン不要の API | メソッドに空の `@SecurityRequirements` |
+| エラー応答 | `@ApiErrorResponse(status = 404, description = "投稿が存在しない")`。401（ログイン必須の API）と 400（リクエストボディがある API）は自動で付く |
+| 既定と違う成功応答 | `@ApiResponse(responseCode = "201", ...)`（`ResponseEntity` で状態コードを決めている API） |
