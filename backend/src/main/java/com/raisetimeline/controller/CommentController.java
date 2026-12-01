@@ -1,10 +1,13 @@
 package com.raisetimeline.controller;
 
+import com.raisetimeline.config.ApiErrorResponse;
+import com.raisetimeline.config.OpenApiConfig;
 import com.raisetimeline.dto.CommentPageResponse;
 import com.raisetimeline.dto.CommentRequest;
 import com.raisetimeline.dto.CommentResponse;
 import com.raisetimeline.security.AuthUser;
 import com.raisetimeline.service.CommentService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api")
+@Tag(name = OpenApiConfig.TAG_COMMENT)
 public class CommentController {
 
   private final CommentService commentService;
@@ -32,14 +36,26 @@ public class CommentController {
     this.commentService = commentService;
   }
 
-  /** コメント一覧（古い順）. */
+  /**
+   * コメント一覧（古い順・1 回 20 件）.
+   *
+   * @param postId 投稿の ID
+   * @param cursor 続きを取得するときに、前の応答の nextCursor を渡す. 未指定は先頭から
+   */
+  @ApiErrorResponse(status = 400, description = "cursor が正しくない")
+  @ApiErrorResponse(status = 404, description = "投稿が存在しない")
   @GetMapping("/posts/{postId}/comments")
   public CommentPageResponse list(
       @PathVariable long postId, @RequestParam(required = false) String cursor) {
     return commentService.list(postId, cursor);
   }
 
-  /** コメント投稿. */
+  /**
+   * コメント投稿. コメントした人はログイン中のユーザー.
+   *
+   * @param postId 投稿の ID
+   */
+  @ApiErrorResponse(status = 404, description = "投稿が存在しない")
   @PostMapping(path = "/posts/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
   public CommentResponse create(
@@ -49,7 +65,9 @@ public class CommentController {
     return commentService.create(authUser.id(), postId, request);
   }
 
-  /** コメント編集（本人のみ）. */
+  /** コメント編集（本人のみ）. 本文が変わらなければ edited は変わらない. */
+  @ApiErrorResponse(status = 403, description = "本人のコメントではない")
+  @ApiErrorResponse(status = 404, description = "コメントが存在しない")
   @PutMapping(path = "/comments/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
   public CommentResponse update(
       @AuthenticationPrincipal AuthUser authUser,
@@ -58,7 +76,9 @@ public class CommentController {
     return commentService.update(authUser.id(), id, request);
   }
 
-  /** コメント削除（本人のみ）. */
+  /** コメント削除（本人のみ）. 投稿者でも他人のコメントは削除できない. */
+  @ApiErrorResponse(status = 403, description = "本人のコメントではない")
+  @ApiErrorResponse(status = 404, description = "コメントが存在しない")
   @DeleteMapping("/comments/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@AuthenticationPrincipal AuthUser authUser, @PathVariable long id) {

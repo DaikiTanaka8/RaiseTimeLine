@@ -23,6 +23,10 @@
         <mybatis-spring-boot.version>4.0.1</mybatis-spring-boot.version>
         <jjwt.version>0.13.0</jjwt.version>
         <aws-sdk.version>2.59.13</aws-sdk.version>
+        <!-- API 仕様書の自動生成（Swagger）. 3.0.x が Spring Boot 4.0.x 対応 -->
+        <springdoc.version>3.0.3</springdoc.version>
+        <!-- Javadoc を API 仕様書の説明文に使う. springdoc 3.0.3 が想定するバージョン -->
+        <therapi.version>0.15.0</therapi.version>
     </properties>
 
     <dependencyManagement>
@@ -98,6 +102,19 @@
             <artifactId>s3</artifactId>
         </dependency>
 
+        <!-- API 仕様書（OpenAPI）の自動生成と Swagger UI. 開発時は /swagger-ui.html で確認する -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
+        <dependency>
+            <!-- 実行時に Javadoc を読めるようにする（springdoc が API の説明文に使う） -->
+            <groupId>com.github.therapi</groupId>
+            <artifactId>therapi-runtime-javadoc</artifactId>
+            <version>${therapi.version}</version>
+        </dependency>
+
         <!-- テスト -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -136,6 +153,23 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <!-- コントローラーと DTO の Javadoc をクラスファイルに埋め込む（API 仕様書の説明文になる） -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>com.github.therapi</groupId>
+                            <artifactId>therapi-runtime-javadoc-scribe</artifactId>
+                            <version>${therapi.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                    <compilerArgs>
+                        <arg>-Ajavadoc.packages=com.raisetimeline.controller,com.raisetimeline.dto</arg>
+                    </compilerArgs>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
