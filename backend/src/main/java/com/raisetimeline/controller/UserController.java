@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * ユーザー API（F03 プロフィール表示・F04 プロフィール編集・F14 フォロー／フォロワー一覧）.
+ * ユーザー API（F03 プロフィール表示・F04 プロフィール編集・F14 フォロー／フォロワー一覧・F15 ユーザー検索）.
  * 応答にメールアドレスは含めない. 更新の対象はリクエストではなくログイン情報から決める.
  */
 @RestController
@@ -35,6 +35,18 @@ public class UserController {
   public UserResponse updateMe(
       @AuthenticationPrincipal AuthUser authUser, @RequestBody UpdateProfileRequest request) {
     return userService.updateMe(authUser.id(), request);
+  }
+
+  /**
+   * ユーザー検索（F15）. q が空なら新しく参加したユーザー.
+   * 固定パスなので /{handle} より優先される（handle の search は登録時に予約語として拒否する）.
+   */
+  @GetMapping("/search")
+  public UserPageResponse search(
+      @AuthenticationPrincipal AuthUser authUser,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String cursor) {
+    return userService.search(authUser.id(), q, cursor);
   }
 
   /** プロフィール. */

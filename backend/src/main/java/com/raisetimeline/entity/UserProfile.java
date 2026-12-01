@@ -3,7 +3,7 @@ package com.raisetimeline.entity;
 import java.time.LocalDateTime;
 
 /**
- * プロフィール表示用のユーザー（F03・F14）. users の 1 行に、フォロー数・フォロワー数・閲覧者がフォロー済みかを加えたもの.
+ * プロフィール表示用のユーザー（F03・F14・F15）. users の 1 行に、フォロー数・フォロワー数・閲覧者がフォロー済みかを加えたもの.
  * 日時は UTC.
  *
  * <p>メールアドレス・パスワードハッシュは本人以外に返さないため取得しない.
@@ -21,6 +21,8 @@ public class UserProfile {
   private boolean followedByMe;
   /** フォロー・フォロワー一覧でのみ設定する（フォローした日時. カーソルに使う）. */
   private LocalDateTime followedAt;
+  /** ユーザー検索（F15）でのみ設定する（一致の強さの順位. カーソルに使う）. */
+  private int matchRank;
 
   public Long getId() {
     return id;
@@ -100,5 +102,13 @@ public class UserProfile {
 
   public void setFollowedAt(LocalDateTime followedAt) {
     this.followedAt = followedAt;
+  }
+
+  public int getMatchRank() {
+    return matchRank;
+  }
+
+  public void setMatchRank(int matchRank) {
+    this.matchRank = matchRank;
   }
 }

@@ -18,6 +18,15 @@ export function HomeIcon() {
   )
 }
 
+export function SearchIcon() {
+  return (
+    <Svg>
+      <circle cx="11" cy="11" r="6.5" {...line} />
+      <path d="m16 16 4.5 4.5" {...line} strokeLinecap="round" />
+    </Svg>
+  )
+}
+
 export function LogoutIcon() {
   return (
     <Svg>

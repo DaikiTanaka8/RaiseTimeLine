@@ -1358,3 +1358,42 @@ a.tab:hover {
   gap: 10px;
   margin-top: 8px;
 }
+
+/* ---------- ユーザー検索（S08） ---------- */
+.search-box {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+.search-input {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--text-faint);
+}
+.search-input:focus-within {
+  border-color: var(--brand);
+  background: var(--bg);
+  color: var(--brand);
+}
+.search-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  outline: none;
+}
+
+/* 一覧が空のときのボタン（フォロー中タイムラインの「ユーザーを探す」など） */
+.empty .btn {
+  margin-top: 16px;
+}

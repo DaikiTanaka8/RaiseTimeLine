@@ -62,6 +62,27 @@ public interface UserMapper {
       @Param("cursorUserId") Long cursorUserId,
       @Param("limit") int limit);
 
+  /**
+   * ユーザー検索（F15）. viewerId 自身は含めない. handle・表示名の部分一致（大文字小文字を区別しない）で、
+   * 一致の強さの順位（match_rank: 0 = handle の完全一致, 1 = 前方一致, 2 = その他）、登録日時の新しい順、id の降順に並べる.
+   * 検索語が null なら全員を順位 0 として登録日時の新しい順に並べる（新しく参加したユーザー）.
+   *
+   * @param q 正規化済みの検索語（完全一致の判定に使う）. null なら絞り込まない
+   * @param containsPattern LIKE 用にエスケープ済みの {@code %q%}
+   * @param prefixPattern LIKE 用にエスケープ済みの {@code q%}
+   * @param cursorRank この位置より後を取得する. cursorCreatedAt が null なら先頭から
+   * @param limit 取得する最大件数
+   */
+  List<UserProfile> search(
+      @Param("viewerId") long viewerId,
+      @Param("q") String q,
+      @Param("containsPattern") String containsPattern,
+      @Param("prefixPattern") String prefixPattern,
+      @Param("cursorRank") Integer cursorRank,
+      @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+      @Param("cursorId") Long cursorId,
+      @Param("limit") int limit);
+
   /** 現在のアイコンのキー（未設定・ユーザーなしは null）. 更新が終わるまで行をロックする. */
   String findAvatarKeyForUpdate(long id);
 

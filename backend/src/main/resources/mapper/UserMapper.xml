@@ -92,6 +92,42 @@
         LIMIT #{limit}
     </select>
 
+    <!--
+      ユーザー検索（F15）. 対象は handle と表示名だけ（メールアドレス・自己紹介は検索しない）.
+      パターンは Service で LIKE 用にエスケープ済み（% _ \ をリテラルとして扱う）.
+      並びは 順位の昇順 → 登録日時の降順 → id の降順. 向きが混ざるので、カーソル条件は行の比較 1 回では書けず OR で分ける.
+      受講生規模では全件走査で十分（docs/DB設計.md 設計判断メモ）
+    -->
+    <select id="search" resultType="UserProfile">
+        SELECT *
+        FROM (
+            SELECT <include refid="profileColumns"/>,
+            <choose>
+                <when test="q != null">
+                    CASE WHEN lower(u.handle) = lower(#{q}) THEN 0
+                         WHEN u.handle ILIKE #{prefixPattern} ESCAPE '\' THEN 1
+                         ELSE 2 END AS match_rank
+                </when>
+                <otherwise>
+                    0 AS match_rank
+                </otherwise>
+            </choose>
+            FROM users u
+            WHERE u.id &lt;&gt; #{viewerId}
+            <if test="q != null">
+                AND (u.handle ILIKE #{containsPattern} ESCAPE '\'
+                     OR u.display_name ILIKE #{containsPattern} ESCAPE '\')
+            </if>
+        ) s
+        <if test="cursorCreatedAt != null">
+            WHERE s.match_rank &gt; #{cursorRank}
+               OR (s.match_rank = #{cursorRank}
+                   AND (s.created_at, s.id) &lt; (#{cursorCreatedAt}, #{cursorId}))
+        </if>
+        ORDER BY s.match_rank, s.created_at DESC, s.id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="findAvatarKeyForUpdate" resultType="string">
         SELECT avatar_key FROM users WHERE id = #{id} FOR UPDATE
     </select>

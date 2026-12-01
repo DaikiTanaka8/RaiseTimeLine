@@ -80,7 +80,7 @@
 | GET | /users/{handle} | ○ | プロフィール取得（`User`）。handle が存在しなければ 404 | F03 |
 | GET | /users/{handle}/posts | ○ | そのユーザーの投稿一覧（新しい順、カーソル）。応答は `{ items: Post[], nextCursor }`。handle が存在しなければ 404 | F03 |
 | PUT | /users/me | ○ | プロフィール更新。`{ displayName, bio, avatarKey, removeAvatar }`（JSON 限定）。200 と `User`。`avatarKey` は自分が `purpose=avatar` でアップロードしたキー（それ以外は 400「画像が不正です」）。`removeAvatar: true` で既定アイコンに戻す（`avatarKey` との同時指定は 400）。古いアイコンは S3 からも削除する | F04 |
-| GET | /users/search | ○ | ユーザー検索。`q`（任意）・`cursor`。`q` 未指定は新規ユーザー一覧 | F15 |
+| GET | /users/search | ○ | ユーザー検索。`q`（任意。前後の空白と先頭の `@` を除いて 1〜50 文字）・`cursor`。handle・表示名の部分一致（大文字小文字を区別しない。メールは対象外）で、handle の完全一致 → 前方一致 → その他の順（同順位は登録日時の新しい順）。`q` が空なら新規ユーザー一覧（登録日時の新しい順）。自分は含めない。応答は `{ items: User[], nextCursor }`。`q` が 51 文字以上は 400（`fieldErrors` の `q`） | F15 |
 
 ### 投稿
 
