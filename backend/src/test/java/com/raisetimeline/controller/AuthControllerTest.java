@@ -16,6 +16,8 @@ import com.raisetimeline.service.RefreshTokenService;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -95,6 +97,17 @@ class AuthControllerTest extends IntegrationTestBase {
         .andExpect(jsonPath("$.code").value("HANDLE_TAKEN"))
         .andExpect(jsonPath("$.message").value("このIDは既に使われています"))
         .andExpect(jsonPath("$.fieldErrors[0].field").value("handle"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"search", "SEARCH", "Search"})
+  void 予約語のhandleは大文字小文字を問わず400(String handle) throws Exception {
+    // GET /users/search（ユーザー検索）とプロフィール取得が重ならないようにする（F15）
+    signup("taro@example.com", "password1", handle, "太郎")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("handle"))
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("このIDは使用できません"));
   }
 
   @Test
