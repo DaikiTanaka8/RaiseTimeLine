@@ -43,7 +43,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 TaskManagement と同一バージョン（詳細は `docs/技術スタック.md`）。ただし DB アクセスは MyBatis。
 
 - **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, **MyBatis**（Spring Data JPA・jOOQ は使わない）, Flyway, Spring Security + jjwt（アクセストークン JWT 15 分＋リフレッシュトークン 7 日を HttpOnly Cookie で保持）
-- **テスト:** JUnit 5 + Mockito（Service 単体）、`@MybatisTest`（Mapper）、`@SpringBootTest` + MockMvc（結合）、JaCoCo（カバレッジ）。DB は Testcontainers の使い捨て PostgreSQL（H2 は使わない。理由は `docs/テスト計画.md` 3 章）
+- **テスト:** JUnit 5 + Mockito（Service 単体）、`@MybatisTest`（Mapper）、`@SpringBootTest` + MockMvc（結合）、JaCoCo（カバレッジ）。DB は Testcontainers の使い捨て PostgreSQL（H2 は使わない。理由は `docs/テスト計画.md` 3 章）。フロントエンドは Vitest + Testing Library + MSW（E2E は対象外）
 - **フロントエンド:** React 19 + Vite（Next.js は対象外）, axios, react-router 7
 - **データベース:** PostgreSQL
 - **インフラ:** AWS（ALB + EC2 + RDS + S3）、Terraform。SSH は開けず SSM で接続
@@ -72,7 +72,9 @@ RaiseTimeLine/
 │       ├── api/          # axios（401 時の自動リフレッシュ）と API 呼び出し
 │       ├── auth/         # ログイン状態（AuthContext）
 │       ├── components/   # 共通部品・ルートガード
-│       └── pages/        # 画面（S01〜S09）
+│       ├── pages/        # 画面（S01〜S09）
+│       ├── utils/        # 文字数・日付・入力チェックなどの関数
+│       └── test/         # テスト用の部品（MSW の模擬サーバー・表示用の関数・テストデータ）。テスト本体は対象の隣の *.test.js(x)
 ├── infra/            # Terraform
 ├── prototype/        # HTML/CSS/JS だけの画面モック（index.html を直接開く。本実装には流用しない）
 ├── docs/             # 設計ドキュメント
@@ -106,6 +108,8 @@ npm install
 npm run dev                  # 開発サーバー起動（ポート 5173）。/api は 8080 へプロキシ
 npm run lint                 # ESLint
 npm run build                # 本番ビルド（dist/）
+npm test                     # 単体テスト（Vitest + Testing Library. API は MSW で模擬するのでバックエンドは不要）
+npm run coverage             # テスト＋カバレッジの閾値チェック
 ```
 
 ## データベース
