@@ -1,5 +1,6 @@
 package com.raisetimeline.service;
 
+import com.raisetimeline.logging.LogFields;
 import com.raisetimeline.mapper.RefreshTokenMapper;
 import com.raisetimeline.security.JwtProperties;
 import java.nio.charset.StandardCharsets;
@@ -97,7 +98,9 @@ public class RefreshTokenService {
   @Transactional
   public int deleteExpired() {
     int deleted = mapper.deleteExpired(toUtc(clock.instant()));
-    log.info("Deleted {} expired refresh tokens", deleted);
+    log.atInfo().addKeyValue(LogFields.EVENT, "job.refresh_token_cleanup")
+        .addKeyValue(LogFields.JOB_DELETED_COUNT, deleted)
+        .log("Deleted {} expired refresh tokens", deleted);
     return deleted;
   }
 

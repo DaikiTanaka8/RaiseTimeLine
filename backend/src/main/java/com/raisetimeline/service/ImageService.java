@@ -7,8 +7,6 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,8 +21,6 @@ public class ImageService {
 
   /** 1 枚の最大サイズ（5MB）. */
   static final long MAX_SIZE = 5L * 1024 * 1024;
-
-  private static final Logger log = LoggerFactory.getLogger(ImageService.class);
 
   private final UploadMapper uploadMapper;
   private final ImageStorage imageStorage;
@@ -59,7 +55,7 @@ public class ImageService {
     try {
       imageStorage.put(key, data, type);
     } catch (SdkException e) {
-      log.error("Failed to upload image to S3: {}", key, e);
+      // ログは GlobalExceptionHandler が image.upload_failed として 1 回だけ出す（監視で二重に数えないように）
       throw ImageException.uploadFailed(e);
     }
     return new ImageUploadResponse(key, imageStorage.presignedUrl(key));

@@ -1,6 +1,7 @@
 package com.raisetimeline.service;
 
 import com.raisetimeline.config.S3Properties;
+import com.raisetimeline.logging.LogFields;
 import java.util.Collection;
 import java.util.List;
 import org.slf4j.Logger;
@@ -68,7 +69,9 @@ public class ImageStorage {
       s3Client.deleteObject(request -> request.bucket(properties.bucket()).key(key));
       return true;
     } catch (SdkException e) {
-      log.warn("Failed to delete image from S3: {}", key, e);
+      log.atWarn().addKeyValue(LogFields.EVENT, "image.delete_failed")
+          .addKeyValue(LogFields.IMAGE_KEY, key).setCause(e)
+          .log("Failed to delete image from S3: {}", key);
       return false;
     }
   }

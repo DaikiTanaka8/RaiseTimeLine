@@ -2,13 +2,16 @@ package com.raisetimeline.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.raisetimeline.logging.LogFields;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -43,6 +46,28 @@ class JwtAuthenticationFilterTest {
     assertThat(authentication.isAuthenticated()).isTrue();
     assertThat(authentication.getPrincipal()).isEqualTo(new AuthUser(42));
     assertThat(chain.getRequest()).as("次のフィルターに進む").isNotNull();
+  }
+
+  @Test
+  void ログイン中のユーザーIDを処理中のログとアクセスログに渡し_終わったらMDCから消す() throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/posts");
+    request.setCookies(new Cookie("access_token", jwtService.issue(42)));
+    AtomicReference<String> userIdInChain = new AtomicReference<>();
+
+    filter.doFilter(request, new MockHttpServletResponse(),
+        (req, res) -> userIdInChain.set(MDC.get(LogFields.USER_ID)));
+
+    assertThat(userIdInChain.get()).isEqualTo("42");
+    assertThat(request.getAttribute(LogFields.USER_ID)).as("アクセスログ用").isEqualTo(42L);
+    assertThat(MDC.get(LogFields.USER_ID)).as("スレッドの使い回しで別のリクエストに混ざらない").isNull();
+  }
+
+  @Test
+  void ログインしていなければユーザーIDをログに渡さない() throws Exception {
+    MockFilterChain chain = run();
+
+    assertThat(chain.getRequest().getAttribute(LogFields.USER_ID)).isNull();
+    assertThat(MDC.get(LogFields.USER_ID)).isNull();
   }
 
   @Test
