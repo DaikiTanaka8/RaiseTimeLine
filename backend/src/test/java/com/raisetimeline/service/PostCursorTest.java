@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class PostCursorTest {
@@ -26,6 +27,7 @@ class PostCursorTest {
   }
 
   @ParameterizedTest
+  @NullSource
   @ValueSource(strings = {"", "!!!", "Zm9vYmFy", "dGVzdCwx"})
   void 形式が正しくなければ400の例外(String value) {
     assertThatThrownBy(() -> PostCursor.decode(value)).isInstanceOf(BadRequestException.class);
