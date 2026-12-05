@@ -27,6 +27,8 @@
         <springdoc.version>3.0.3</springdoc.version>
         <!-- Javadoc を API 仕様書の説明文に使う. springdoc 3.0.3 が想定するバージョン -->
         <therapi.version>0.15.0</therapi.version>
+        <!-- テストのカバレッジ計測（命令網羅・分岐網羅）. Java 25 対応版 -->
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -146,6 +148,13 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Mapper だけを起動する @MybatisTest（SQL を本物の PostgreSQL で確かめる. 各テストはロールバックされる） -->
+        <dependency>
+            <groupId>org.mybatis.spring.boot</groupId>
+            <artifactId>mybatis-spring-boot-starter-test</artifactId>
+            <version>${mybatis-spring-boot.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -170,6 +179,48 @@
                         <arg>-Ajavadoc.packages=com.raisetimeline.controller,com.raisetimeline.dto</arg>
                     </compilerArgs>
                 </configuration>
+            </plugin>
+            <plugin>
+                <!-- 依存 jar のパスをプロパティにする（下の surefire で Mockito をエージェントとして読み込むため） -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- Java 21 以降は実行中のエージェント読み込みが警告になるため、Mockito を起動時に読み込む.
+                     @{argLine} は JaCoCo が設定する計測用の引数 -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+                </configuration>
+            </plugin>
+            <plugin>
+                <!-- カバレッジ計測. mvn test で target/site/jacoco/index.html を作り、mvn verify で閾値を確認する -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -3,7 +3,6 @@ package com.raisetimeline;
 import com.raisetimeline.security.JwtService;
 import com.raisetimeline.service.ImageService;
 import jakarta.servlet.http.Cookie;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,24 +47,20 @@ public abstract class IntegrationTestBase {
   }
 
   protected long insertUser(String handle, String displayName) {
-    return jdbcTemplate.queryForObject("""
-        INSERT INTO users (email, password_hash, handle, display_name)
-        VALUES (?, 'x', ?, ?) RETURNING id
-        """, Long.class, handle + "@example.com", handle, displayName);
+    return data().insertUser(handle, displayName);
   }
 
   protected long insertPost(long userId, String body, LocalDateTime createdAt) {
-    Timestamp at = Timestamp.valueOf(createdAt);
-    return jdbcTemplate.queryForObject("""
-        INSERT INTO posts (user_id, body, created_at, updated_at)
-        VALUES (?, ?, ?, ?) RETURNING id
-        """, Long.class, userId, body, at, at);
+    return data().insertPost(userId, body, createdAt);
   }
 
   protected void insertFollow(long followerId, long followeeId, LocalDateTime createdAt) {
-    jdbcTemplate.update("""
-        INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)
-        """, followerId, followeeId, Timestamp.valueOf(createdAt));
+    data().insertFollow(followerId, followeeId, createdAt);
+  }
+
+  /** テストデータの登録（Mapper テストと共通）. */
+  protected TestDataHelper data() {
+    return new TestDataHelper(jdbcTemplate);
   }
 
   /** 先頭が PNG のマジックナンバーで、全体が size バイトのデータ. */
