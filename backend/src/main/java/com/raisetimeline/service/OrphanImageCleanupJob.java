@@ -1,5 +1,6 @@
 package com.raisetimeline.service;
 
+import com.raisetimeline.logging.LogFields;
 import com.raisetimeline.mapper.UploadMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -46,6 +47,7 @@ public class OrphanImageCleanupJob {
     LocalDateTime before = LocalDateTime.now(ZoneOffset.UTC).minus(GRACE_PERIOD);
     List<String> keys = uploadMapper.findOrphanKeys(before, BATCH_SIZE);
     int deleted = 0;
+    int failed = 0;
     for (String key : keys) {
       try {
         if (uploadMapper.deleteIfOrphan(key) == 1) {
@@ -53,12 +55,17 @@ public class OrphanImageCleanupJob {
           deleted++;
         }
       } catch (RuntimeException e) {
-        log.warn("Failed to clean up orphan image: {}", key, e);
+        failed++;
+        log.atWarn().addKeyValue(LogFields.EVENT, "image.orphan_cleanup_failed")
+            .addKeyValue(LogFields.IMAGE_KEY, key).setCause(e)
+            .log("Failed to clean up orphan image: {}", key);
       }
     }
-    if (deleted > 0) {
-      log.info("Deleted {} orphan images", deleted);
-    }
+    // 0 件でも毎回出す（定期処理が動いていることを監視で確かめるため. docs/運用監視.md）
+    log.atInfo().addKeyValue(LogFields.EVENT, "job.orphan_image_cleanup")
+        .addKeyValue(LogFields.JOB_DELETED_COUNT, deleted)
+        .addKeyValue(LogFields.JOB_FAILED_COUNT, failed)
+        .log("Deleted {} orphan images ({} failed)", deleted, failed);
     return deleted;
   }
 }

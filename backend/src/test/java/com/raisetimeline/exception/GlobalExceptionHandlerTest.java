@@ -2,7 +2,9 @@ package com.raisetimeline.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import com.raisetimeline.dto.ErrorResponse;
+import com.raisetimeline.logging.LogCapture;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -21,8 +23,16 @@ class GlobalExceptionHandlerTest {
 
   @Test
   void 想定外のエラーは500で_内部の詳細を応答に含めない() {
-    ResponseEntity<ErrorResponse> response = handler.handleUnexpected(
-        new IllegalStateException("password=secret at db://internal"));
+    ResponseEntity<ErrorResponse> response;
+    try (LogCapture logs = LogCapture.of(GlobalExceptionHandler.class)) {
+      response = handler.handleUnexpected(
+          new IllegalStateException("password=secret at db://internal"));
+
+      var event = logs.events("http.unhandled_error").getFirst();
+      assertThat(event.getLevel()).as("詳細はログにだけ出す").isEqualTo(Level.ERROR);
+      assertThat(event.getThrowableProxy().getClassName())
+          .isEqualTo(IllegalStateException.class.getName());
+    }
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(response.getBody()).isEqualTo(
@@ -30,9 +40,13 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void multipartの上限を超えた画像は413() {
-    ResponseEntity<ErrorResponse> response =
-        handler.handleMaxUploadSize(new MaxUploadSizeExceededException(5 * 1024 * 1024));
+  void multipartの上限を超えた画像は413で_利用者の操作で起きるエラーなのでログに出さない() {
+    ResponseEntity<ErrorResponse> response;
+    try (LogCapture logs = LogCapture.of(GlobalExceptionHandler.class)) {
+      response = handler.handleMaxUploadSize(new MaxUploadSizeExceededException(5 * 1024 * 1024));
+
+      assertThat(logs.events()).isEmpty();
+    }
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
     assertThat(response.getBody().code()).isEqualTo("IMAGE_TOO_LARGE");
@@ -41,8 +55,13 @@ class GlobalExceptionHandlerTest {
 
   @Test
   void S3への保存失敗は500で_原因の詳細は応答に含めない() {
-    ResponseEntity<ErrorResponse> response =
-        handler.handleImage(ImageException.uploadFailed(new RuntimeException("s3 internal")));
+    ResponseEntity<ErrorResponse> response;
+    try (LogCapture logs = LogCapture.of(GlobalExceptionHandler.class)) {
+      response =
+          handler.handleImage(ImageException.uploadFailed(new RuntimeException("s3 internal")));
+
+      assertThat(logs.events("image.upload_failed")).as("1 回だけ ERROR で記録する").hasSize(1);
+    }
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(response.getBody().code()).isEqualTo("IMAGE_UPLOAD_FAILED");
