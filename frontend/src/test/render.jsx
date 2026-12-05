@@ -12,10 +12,10 @@ import { me as meFactory } from './factories.js'
 function LocationProbe() {
   const location = useLocation()
   return (
-    <output data-testid="location" data-key={location.key}>
+    <div data-testid="location" hidden>
       {location.pathname}
       {location.search}
-    </output>
+    </div>
   )
 }
 
@@ -26,7 +26,7 @@ export const currentPath = (screen) => screen.getByTestId('location').textConten
  * コンポーネントをログイン状態・トースト・ルーターの中で表示する.
  *
  * @param options.user ログイン中の自分（AuthContext の user）
- * @param options.route 最初の URL
+ * @param options.route 最初の URL. 配列なら履歴（最後の URL を開いた状態）
  * @param options.path コンポーネントを表示するルート（useParams を使う画面用）. 省略するとすべての URL で表示する
  * @param options.auth AuthContext の値の一部を差し替える（login・logout など）
  * @param options.fakeTimers true なら user-event をフェイクタイマーに合わせる
@@ -46,7 +46,7 @@ export function renderWithProviders(
   }
   const events = userEvent.setup(fakeTimers ? { advanceTimers: vi.advanceTimersByTime } : {})
   const result = render(
-    <MemoryRouter initialEntries={[route]}>
+    <MemoryRouter initialEntries={Array.isArray(route) ? route : [route]}>
       <AuthContext.Provider value={authValue}>
         <ToastProvider>
           <Routes>
