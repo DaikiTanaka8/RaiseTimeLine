@@ -30,7 +30,8 @@ export function validateSignup(values) {
 
   const displayName = values.displayName.trim()
   if (!displayName) fields.displayName = '表示名を入力してください'
-  else if (displayName.length > MAX_DISPLAY_NAME)
+  // 絵文字も 1 文字として数える（サーバー・プロフィール編集と同じ）
+  else if (countChars(displayName) > MAX_DISPLAY_NAME)
     fields.displayName = `表示名は${MAX_DISPLAY_NAME}文字以内で入力してください`
 
   return fields

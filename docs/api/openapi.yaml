@@ -1280,13 +1280,13 @@ components:
       description: |-
         新規登録のリクエスト（F01）.
 
-         <p>email は小文字に、displayName は前後の空白を除いてから検証する.
+         <p>email は小文字に、displayName は前後の空白を除いてから検証する. displayName の文字数は絵文字も 1 文字として数える.
          パスワードは BCrypt の 72 バイト制限を超えないよう半角英数記号に限定する.
       properties:
         displayName:
           type: string
           maxLength: 30
-          minLength: 0
+          minLength: 1
         email:
           type: string
           format: email

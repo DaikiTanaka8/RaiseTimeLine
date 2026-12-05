@@ -1,5 +1,6 @@
 package com.raisetimeline.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -9,7 +10,7 @@ import java.util.Locale;
 /**
  * 新規登録のリクエスト（F01）.
  *
- * <p>email は小文字に、displayName は前後の空白を除いてから検証する.
+ * <p>email は小文字に、displayName は前後の空白を除いてから検証する. displayName の文字数は絵文字も 1 文字として数える.
  * パスワードは BCrypt の 72 バイト制限を超えないよう半角英数記号に限定する.
  */
 public record SignupRequest(
@@ -31,7 +32,9 @@ public record SignupRequest(
     String handle,
 
     @NotBlank(message = "表示名を入力してください")
-    @Size(max = 30, message = "表示名は30文字以内で入力してください")
+    // 絵文字も 1 文字として数える（@Size は絵文字を 2 文字と数えるため使わない）. API 仕様書には最大 30 文字と載せる
+    @MaxCodePoints(value = 30, message = "表示名は30文字以内で入力してください")
+    @Schema(maxLength = 30)
     String displayName) {
 
   /** 入力の正規化. */

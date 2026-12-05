@@ -77,11 +77,9 @@ describe('validateSignup（S02 の送信前チェック. F01）', () => {
       )
     })
 
-    // 既知の不具合: 表示名だけ UTF-16 の長さ（length）で数えているため、絵文字を 2 文字と数えてしまう.
-    // サーバー（コードポイント数）・プロフィール編集（countChars）と同じく 30 文字まで通すのが正しい.
-    // 修正は別のイシュー（bug）で行う. 直ったら it.fails を it に戻す
-    it.fails('絵文字 30 個（30 文字）は有効', () => {
+    it('絵文字も 1 文字として数え、30 個までは有効・31 個はエラー（サーバー・プロフィール編集と同じ数え方）', () => {
       expect(errorsOf({ displayName: '😀'.repeat(30) })).toEqual({})
+      expect(errorsOf({ displayName: '😀'.repeat(31) }).displayName).toBe('表示名は30文字以内で入力してください')
     })
   })
 })
