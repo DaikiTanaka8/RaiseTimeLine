@@ -6,7 +6,7 @@ import reactPlugin from 'eslint-plugin-react'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.vite']),
+  globalIgnores(['dist', '.vite', 'coverage']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

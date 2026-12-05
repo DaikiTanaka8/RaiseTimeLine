@@ -24,9 +24,10 @@ export default mergeConfig(
         reporter: ['text-summary', 'html'],
         // 閾値は docs/テスト計画.md 5 章. 下回ると npm run coverage が失敗する
         thresholds: {
-          lines: 90,
-          branches: 85,
-          'src/{utils,api,hooks}/**': { lines: 95, branches: 90 },
+          lines: 95,
+          branches: 90,
+          // 画面から切り離したロジック（関数・API 呼び出し・フック）はより高くする
+          'src/{utils,api,hooks}/**': { lines: 98, branches: 95 },
         },
       },
     },
