@@ -26,6 +26,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 | `docs/DB設計.md` | ER 図・カラム定義・制約・インデックス |
 | `docs/API設計.md` | REST API 一覧 |
 | `docs/api/openapi.yaml` | 実装から自動生成した API 仕様（参照資料。正は `API設計.md`。`mvn test` で再生成し、手で編集しない） |
+| `docs/テスト計画.md` | テストの方針・テスト設計技法（ブラックボックス／ホワイトボックス）・境界値・カバレッジ目標・機能とテストの対応表 |
 | `docs/技術スタック.md` | 使用技術・バージョン |
 | `docs/インフラ構成.md` | AWS 構成図・セキュリティグループ・未決事項 |
 
@@ -42,6 +43,7 @@ RaiseTimeLine は X（旧 Twitter）風のテキストベース SNS（RaiseTech 
 TaskManagement と同一バージョン（詳細は `docs/技術スタック.md`）。ただし DB アクセスは MyBatis。
 
 - **バックエンド:** Java 25 + Spring Boot 4.0.x, Maven, **MyBatis**（Spring Data JPA・jOOQ は使わない）, Flyway, Spring Security + jjwt（アクセストークン JWT 15 分＋リフレッシュトークン 7 日を HttpOnly Cookie で保持）
+- **テスト:** JUnit 5 + Mockito（Service 単体）、`@MybatisTest`（Mapper）、`@SpringBootTest` + MockMvc（結合）、JaCoCo（カバレッジ）。DB は Testcontainers の使い捨て PostgreSQL（H2 は使わない。理由は `docs/テスト計画.md` 3 章）
 - **フロントエンド:** React 19 + Vite（Next.js は対象外）, axios, react-router 7
 - **データベース:** PostgreSQL
 - **インフラ:** AWS（ALB + EC2 + RDS + S3）、Terraform。SSH は開けず SSM で接続
@@ -89,7 +91,8 @@ docker compose up -d         # ローカル DB（PostgreSQL 17、ポート 5433�
 cd backend
 mvn spring-boot:run          # 開発サーバー起動（ポート 8080）
 mvn test                     # 全テスト実行（Testcontainers で PostgreSQL と S3Mock を起動するので Docker が必要）
-mvn test -Dtest=ClassName    # 特定のテストクラスのみ実行
+mvn verify                   # 全テスト＋カバレッジ（JaCoCo）の閾値チェック
+mvn test -Dtest='ClassName*' # 特定のテストクラスのみ実行（@Nested も含めるため末尾に *）
 mvn clean package            # JAR ビルド
 ```
 
