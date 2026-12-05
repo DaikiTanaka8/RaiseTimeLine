@@ -29,4 +29,14 @@ export default defineConfig([
       'no-console': 'warn',
     },
   },
+  {
+    // 設定ファイルは Node.js で動く
+    files: ['*.config.js'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // テスト用の部品はコンポーネント以外も export する（Fast Refresh の対象外）
+    files: ['src/test/**', 'src/**/*.test.{js,jsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])
