@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * | email       | 形式が正しい・254 文字                  | 空・形式違い・255 文字                       |
  * | password    | 8〜72 文字の半角英数記号・英字と数字を含む | 7 文字・73 文字・英字なし・数字なし・全角・空白 |
  * | handle      | 3〜15 文字の英数字と _                   | 2 文字・16 文字・記号・全角                   |
- * | displayName | 1〜30 文字（前後の空白を除いて）          | 空・空白のみ・31 文字                        |
+ * | displayName | 1〜30 文字（前後の空白を除く・絵文字も 1 文字） | 空・空白のみ・31 文字                    |
  * </pre>
  */
 class SignupRequestValidationTest {
@@ -119,6 +119,14 @@ class SignupRequestValidationTest {
     assertThat(invalidFields(signupWithDisplayName("あ".repeat(30)))).isEmpty();
     assertThat(invalidFields(signupWithDisplayName(" " + "あ".repeat(30) + " "))).isEmpty();
     assertThat(invalidFields(signupWithDisplayName("あ".repeat(31))))
+        .containsExactly("displayName");
+  }
+
+  @Test
+  void 表示名は絵文字も1文字と数え_30文字まで_31文字はエラー() {
+    assertThat(invalidFields(signupWithDisplayName("😀".repeat(30)))).isEmpty();
+    assertThat(invalidFields(signupWithDisplayName("あ".repeat(29) + "😀"))).isEmpty();
+    assertThat(invalidFields(signupWithDisplayName("😀".repeat(31))))
         .containsExactly("displayName");
   }
 

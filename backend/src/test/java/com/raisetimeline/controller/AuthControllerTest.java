@@ -131,6 +131,18 @@ class AuthControllerTest extends IntegrationTestBase {
   }
 
   @Test
+  void 表示名は絵文字も1文字と数え_30文字まで登録でき31文字は400() throws Exception {
+    signup("taro@example.com", "password1", "taro", "😀".repeat(30))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.displayName").value("😀".repeat(30)));
+
+    signup("jiro@example.com", "password1", "jiro", "😀".repeat(31))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("displayName"))
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("表示名は30文字以内で入力してください"));
+  }
+
+  @Test
   void 未入力の項目は必須エラーを1つだけ返す() throws Exception {
     signup("", "", "", "   ")
         .andExpect(status().isBadRequest())
