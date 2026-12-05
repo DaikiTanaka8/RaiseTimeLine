@@ -176,7 +176,8 @@ npm run coverage             # テスト＋カバレッジの閾値チェック
 2. `git checkout -b feature/#N-description` でブランチ作成
 3. 実装・コミット
 4. `gh pr create` でPRを作成
-5. PRをマージしてブランチを削除
+5. CI（GitHub Actions. `.github/workflows/ci.yml`）が成功したことを確認する（`gh pr checks`）。失敗したら直して push し直す
+6. PRをマージしてブランチを削除
 
 ### コミットメッセージ規則
 フォーマット: `{type}: {日本語で内容を簡潔に}`

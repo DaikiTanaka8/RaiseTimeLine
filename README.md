@@ -229,6 +229,8 @@ mvn verify   # テストに加えてカバレッジの閾値を確認する
 
 テストは使い捨てのコンテナで実行し、開発用・本番の DB には書き込みません。カバレッジのレポートは `backend/target/site/jacoco/index.html` に出力されます。テストの方針・技法・機能との対応は [docs/テスト計画.md](docs/テスト計画.md) を参照してください。
 
+PR を作る・更新するたびに、GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)）がバックエンド・フロントエンドのテストとビルドを自動で実行します。
+
 ### フロントエンド起動
 
 ```bash
