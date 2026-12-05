@@ -118,6 +118,7 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | 認証 | Spring Security + BCrypt | 7.0.x |
 | JWT | jjwt（アクセストークン。リフレッシュトークンとともに HttpOnly Cookie で保持） | 0.13.0 |
 | テスト用 DB | Testcontainers（PostgreSQL） | 2.0.4 |
+| カバレッジ計測 | JaCoCo | 0.8.16 |
 | データベース | PostgreSQL（JDBC ドライバ） | 42.7.10 |
 | 画像ストレージ | Amazon S3 | - |
 | インフラ | AWS（ALB + EC2 + RDS + S3） | - |
@@ -221,8 +222,11 @@ mvn spring-boot:run
 
 ```bash
 cd backend
-mvn test   # Testcontainers が PostgreSQL を起動するため Docker が必要
+mvn test     # Testcontainers が PostgreSQL と S3Mock を起動するため Docker が必要
+mvn verify   # テストに加えてカバレッジの閾値を確認する
 ```
+
+テストは使い捨てのコンテナで実行し、開発用・本番の DB には書き込みません。カバレッジのレポートは `backend/target/site/jacoco/index.html` に出力されます。テストの方針・技法・機能との対応は [docs/テスト計画.md](docs/テスト計画.md) を参照してください。
 
 ### フロントエンド起動
 

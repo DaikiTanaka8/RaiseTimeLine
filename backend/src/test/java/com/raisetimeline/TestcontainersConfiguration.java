@@ -1,31 +1,25 @@
 package com.raisetimeline;
 
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * テスト用のコンテナ. PostgreSQL（本番と同じ PostgreSQL で Flyway・制約を確認する）と
+ * 結合テスト用のコンテナ. PostgreSQL（本番と同じ PostgreSQL で Flyway・制約を確認する. {@link PostgresContainerConfiguration}）と
  * S3Mock（S3 互換サーバー. 画像の保存・削除を本物の AWS SDK で確認する）.
  */
 @TestConfiguration(proxyBeanMethods = false)
+@Import(PostgresContainerConfiguration.class)
 public class TestcontainersConfiguration {
 
   /** テスト用の画像バケット. */
   public static final String BUCKET = "raisetimeline-test";
 
   private static final int S3MOCK_PORT = 9090;
-
-  @Bean
-  @ServiceConnection
-  PostgreSQLContainer postgresContainer() {
-    return new PostgreSQLContainer(DockerImageName.parse("postgres:17"));
-  }
 
   @Bean
   GenericContainer<?> s3MockContainer() {
