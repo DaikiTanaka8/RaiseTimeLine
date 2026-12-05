@@ -8,23 +8,9 @@ import Avatar from '../components/Avatar.jsx'
 import FormField from '../components/FormField.jsx'
 import PageHead from '../components/PageHead.jsx'
 import { useToast } from '../toast/useToast.js'
-import { cleanText, countChars } from '../utils/text.js'
+import { cleanText } from '../utils/text.js'
 import { profilePath } from '../utils/user.js'
-
-// 入力ルールは docs/機能定義書/F04-プロフィール編集.md（バックエンドの UserService と同じ）
-const MAX_DISPLAY_NAME = 30
-const MAX_BIO = 160
-
-/** 送信前の形式チェック. 最終的な検証はサーバーが行う. */
-function validate(values) {
-  const fields = {}
-  const displayName = cleanText(values.displayName)
-  if (!displayName) fields.displayName = '表示名を入力してください'
-  else if (countChars(displayName) > MAX_DISPLAY_NAME)
-    fields.displayName = `表示名は${MAX_DISPLAY_NAME}文字以内で入力してください`
-  if (countChars(values.bio) > MAX_BIO) fields.bio = `自己紹介は${MAX_BIO}文字以内で入力してください`
-  return fields
-}
+import { MAX_BIO, MAX_DISPLAY_NAME, validateProfile } from '../utils/validation.js'
 
 /**
  * S06 プロフィール編集（F04）. 対象は常にログイン中の自分. handle は表示のみで変更できない.
@@ -76,7 +62,7 @@ export default function ProfileEditPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const fields = validate(values)
+    const fields = validateProfile(values)
     if (Object.keys(fields).length > 0) {
       setErrors({ fields, message: '' })
       return

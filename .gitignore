@@ -30,3 +30,5 @@ infra/db-password.txt
 
 # フロントエンドのビルド生成物
 frontend/dist/
+# フロントエンドのカバレッジのレポート（npm run coverage）
+frontend/coverage/

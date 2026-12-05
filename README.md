@@ -119,6 +119,7 @@ X（旧 Twitter）風のテキストベース SNS Web アプリケーション�
 | JWT | jjwt（アクセストークン。リフレッシュトークンとともに HttpOnly Cookie で保持） | 0.13.0 |
 | テスト用 DB | Testcontainers（PostgreSQL） | 2.0.4 |
 | カバレッジ計測 | JaCoCo | 0.8.16 |
+| フロントエンドのテスト | Vitest + Testing Library + MSW | 5.1.2 |
 | データベース | PostgreSQL（JDBC ドライバ） | 42.7.10 |
 | 画像ストレージ | Amazon S3 | - |
 | インフラ | AWS（ALB + EC2 + RDS + S3） | - |
@@ -238,6 +239,14 @@ cd frontend
 npm install
 npm run dev
 # → http://localhost:5173（/api はバックエンドの 8080 へプロキシ）
+```
+
+### フロントエンドのテスト
+
+```bash
+cd frontend
+npm test            # 単体テスト（API は MSW で模擬するのでバックエンド・Docker は不要）
+npm run coverage    # テストに加えてカバレッジの閾値を確認する（レポートは frontend/coverage/）
 ```
 
 Claude Code では `/start-backend`・`/start-frontend` のスラッシュコマンドでも起動できます（[.claude/commands/](.claude/commands/)）。
