@@ -9,13 +9,8 @@ import CommentComposer from '../components/CommentComposer.jsx'
 import { BackIcon } from '../components/Icons.jsx'
 import PostCard from '../components/PostCard.jsx'
 import { useToast } from '../toast/useToast.js'
+import { appendUnique } from '../utils/list.js'
 import NotFoundPage from './NotFoundPage.jsx'
-
-/** id が重複しないように後ろへつなげる. */
-function appendUnique(items, more) {
-  const seen = new Set(items.map((c) => c.id))
-  return [...items, ...more.filter((c) => !seen.has(c.id))]
-}
 
 /** URL の id が変わったら作り直す（状態を確実に初期化するため）. */
 export default function PostDetailRoute() {

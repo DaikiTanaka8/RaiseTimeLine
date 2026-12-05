@@ -5,14 +5,12 @@ import { SearchIcon } from '../components/Icons.jsx'
 import ListStatus from '../components/ListStatus.jsx'
 import UserCard from '../components/UserCard.jsx'
 import { useCursorList } from '../hooks/useCursorList.js'
+import { normalizeQuery } from '../utils/search.js'
 
 /** 入力が止まってから検索するまでの時間（ミリ秒）. */
 const DEBOUNCE_MS = 300
 /** 検索語の最大文字数（API と同じ）. */
 const MAX_LENGTH = 50
-
-/** 検索語の正規化（API と同じ）: 前後の空白を除き、先頭の @ を 1 つ取り除く. */
-const normalize = (value) => value.trim().replace(/^@/, '').trim()
 
 /**
  * S08 ユーザー検索（F15）. 検索語は URL の ?q= に置き、プロフィールから戻っても結果が残るようにする.
@@ -57,7 +55,7 @@ export default function SearchPage() {
     setReloadKey((k) => k + 1)
   }
 
-  const term = normalize(q)
+  const term = normalizeQuery(q)
   return (
     <>
       <header className="page-head">
